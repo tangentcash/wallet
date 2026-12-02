@@ -3,3 +3,7 @@ Sitemap: https://tangent.cash/sitemap.xml
 Disallow: /configure
 Disallow: /interaction
 Disallow: /restore
+Disallow: /block
+Disallow: /transaction
+Disallow: /program
+Disallow: /swaps
