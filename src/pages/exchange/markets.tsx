@@ -1406,7 +1406,7 @@ export default function PortfolioPage() {
     }
   }, [viewer, params.account, readOnly, settled, historic, viewPull]);
   useEffectAsync(async () => {
-    await Exchange.establish();
+    await Exchange.connectSocket();
     setDisplayAsset(Exchange.equityAsset.chain || '');
   }, []);
   useEffect(() => {
@@ -1529,7 +1529,7 @@ export default function PortfolioPage() {
                   return;
                 setDisplayAsset(symbol);
                 try {
-                  await Exchange.synchronize();
+                  await Exchange.connectSocket();
                 } finally {
                   setDisplayAsset(Exchange.equityAsset.chain || symbol);
                 }

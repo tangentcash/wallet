@@ -343,7 +343,6 @@ export enum ExchangeField {
 }
 
 export class Exchange {
-  private static synchronizing: Promise<void> | null = null;
   static prices: PriceDescriptors = { };
   static contracts: Contract[] = [];
   static descriptors: BlockchainInfo[] = [];
@@ -355,33 +354,14 @@ export class Exchange {
   static ready: boolean = false;
   static quiet: boolean = false;
   static channelId: string | null = null;
-  static channelLast: string[] | null = null;
-  static channelTimer: number | null = null;
-  static channelBackoff = 1_000;
-  static awaitables: (() => void)[] = [];
+  private static listenTarget: string[] | false | null = null;
+  private static listenSent: string | null = null;
+  static awaitables: ((active: boolean) => void)[] = [];
   static requests = {
     pending: new Map<string, { resolve: PromiseCallback } >(),
     count: 0
   };
 
-  static storeURL(params: URLSearchParams, key: string, value: any, parentPrefix = '') {
-    const fullKey = parentPrefix ? `${parentPrefix}[${key}]` : key;
-    if (Array.isArray(value)) {
-      value.forEach((item, index) => {
-        if (typeof item === 'object' && item !== null) {
-          Object.keys(item).forEach(subKey => params.append(`${fullKey}[${index}][${subKey}]`, item[subKey]));
-        } else {
-          params.append(fullKey, item);
-        }
-      });
-    } else if (typeof value === 'object') {
-      Object.keys(value).forEach(subKey => {
-          this.storeURL(params, subKey, value[subKey], fullKey);
-      });
-    } else if (value != null) {
-      params.append(fullKey, value);
-    }
-  }
   static fetchResult(hash: string, data: any): any[] | undefined {    
     if (!data || Array.isArray(data) || data.result === undefined) {
       return undefined;
@@ -467,18 +447,20 @@ export class Exchange {
   static getEquityAssets(): string[][] {
     return Currencies;
   }
-  static establish(): Promise<void> {
-    return new Promise<void>(async (resolve) => {
-      if (!this.socket || !this.ready) {
-        this.awaitables.push(resolve);
-        if (this.awaitables.length == 1) {
-          const address = AppData.getWalletAddress();
-          await this.channel(address ? [address] : []);
-          await this.synchronize();
-        }
-      } else {
-        resolve();
+  static connectSocket(listenAccounts?: boolean): Promise<boolean> {
+    if (listenAccounts === false && this.listenTarget == null)
+      this.listenTarget = false;
+    else if (listenAccounts === true)
+      this.listenTarget = null;
+
+    return new Promise<boolean>((resolve) => {
+      if (this.socket != null && this.ready) {
+        resolve(true);
+        return;
       }
+      this.awaitables.push(resolve);
+      if (this.awaitables.length == 1)
+        this.connectSocketInternal(listenAccounts);
     });
   }
   static dexContract(): Contract | null {
@@ -493,159 +475,20 @@ export class Exchange {
   static amsContract(): Contract | null {
     return this.contracts.find((v) => v.type == ContractType.AMS) || null;
   }
-  static async synchronize(): Promise<void> {
-    if (this.synchronizing != null)
-      return;
-
-    let release: () => void;
-    this.synchronizing = new Promise<void>((resolve) => { release = resolve; });
-    try {
-      if (!this.ready) {
-        const equityAsset = AppStorage.get(ExchangeField.EquityAsset);
-        if (typeof equityAsset == 'string' && equityAsset.length > 0) {
-          this.setEquityAsset(AssetId.fromHandle(equityAsset));
-        }
-
-        try {
-          const portfolio = await this.assets(this.equityAsset.chain || undefined);
-          this.prices = portfolio?.prices || { };
-          this.contracts = portfolio?.contracts || [];
-          this.descriptors = (portfolio?.descriptors || []).sort((a, b) => UiUtil.toAssetSymbol(a).localeCompare(UiUtil.toAssetSymbol(b)));
-          this.equityRate = portfolio?.rate || new BigNumber(0);
-          if (!this.equityAsset) {
-            const base = this.prices['__BASE__']?.base || null;
-            this.equityAsset = base ? AssetId.fromHandle(base) : this.equityAsset;
-          }
-        } catch { }
-
-        this.ready = true;
-        this.orderbook = AppStorage.get(ExchangeField.Orderbook);
-        this.dispatchEvent('exchange:ready', { data: { } });
-      }
-    } finally {
-      const done = release!;
-      this.synchronizing = null;
-      done();
-    }
-
-    if (this.awaitables != null) {
-      for (let i = 0; i < this.awaitables.length; i++) {
-        this.awaitables[i]();
-      }
-      this.awaitables = [];
-    }
-  }
-  static async fetch(policy: 'cache' | 'no-cache' | 'cache-direct' | 'no-cache-direct', method: 'GET' | 'POST' | 'DELETE', location: string, args: Record<string, any>, preflightCache?: PreflightCallback, quiet?: boolean) {
-    const hash = ByteUtil.uint8ArrayToHexString(Hashing.hash512(ByteUtil.utf8StringToUint8Array(JSON.stringify([method, location, args || []]))));
-    try {
-      if (RPC.onCacheLoad != null && (policy == 'cache' || policy == 'cache-direct' || preflightCache)) {
-        let cache = RPC.onCacheLoad(hash);
-        cache = (cache instanceof Promise ? await cache : cache);
-        if (cache != null) {
-          const cachedValue = RPC.fetchObject(cache);
-          if (preflightCache)
-            preflightCache(cachedValue);
-          if (policy == 'cache' || policy == 'cache-direct')
-            return cachedValue;
-        }
-      }
-
-      if (policy == 'cache' || policy == 'no-cache') {
-        await this.establish();
-      }
-      
-      if (this.socket) {
-        const id = (++this.requests.count).toString();
-        const content = JSON.stringify({
-          id: id,
-          method: method.toLowerCase() + '://' + location,
-          params: args
-        });
-        const data: any | Error = await new Promise((resolve, reject) => {
-          const context = { resolve: (_: any) => { } };
-          const timeout = setTimeout(() => context.resolve(new Error('connection timed out')), WEBSOCKET_TIMEOUT);
-          context.resolve = (data: any | Error) => {
-            this.requests.pending.delete(id);
-            clearTimeout(timeout);
-            if (data instanceof Error)
-              reject(data);
-            else
-              resolve(data);
-          };
-          this.requests.pending.set(id, context);
-          if (this.socket != null) {
-            this.socket.send(content);
-          } else {
-            context.resolve(new Error('connection reset'));
-          }
-        });
-        const result = this.fetchResult(hash, data instanceof Error ? { error: data.toString() } : data);
-        if (RPC.onNodeMessage && !this.quiet)
-          RPC.onNodeMessage(location, { args: args, result: result }, content.length + JSON.stringify(data).length);
-        return result;
-      } else {
-        const body = method != 'GET';
-        const search = new URLSearchParams();
-        if (!body && args != null && typeof args == 'object')
-          Object.keys(args).forEach(key => this.storeURL(search, key, args[key]));
-        await this.synchronize();
-
-        const url = new URL(`${this.getURL()}/${location}${search.size > 0 ? '?' : ''}${search.toString()}`);
-        const response = await fetch(url, {
-          method: method,
-          headers: body && args != null ? { 'Content-Type': 'application/json' } : undefined,
-          body: body && args != null ? JSON.stringify(args) : undefined,
-        });
-        const text = await response.text();
-        const data = JSON.parse(text);
-        const result = this.fetchResult(hash, data);
-        if (RPC.onNodeMessage && !this.quiet)
-          RPC.onNodeMessage(location, { args: args, result: result }, text.length);
-        return result;
-      }
-    } catch (exception) {
-      if (RPC.onNodeMessage && !this.quiet && quiet !== true)
-        RPC.onNodeMessage(location, { args: [], error: exception }, 0);
-      if (!(exception instanceof Error) && RPC.onCacheLoad != null) {
-        let cache = RPC.onCacheLoad(hash);
-        cache = (cache instanceof Promise ? await cache : cache);
-        if (cache != null)
-          return RPC.fetchObject(cache);
-      }
-      throw exception;
-    }
-  }
-  static async channel(addresses: string[] | null): Promise<boolean> {
-    if (addresses == null) {
-      if (this.channelTimer != null) {
-        window.clearTimeout(this.channelTimer);
-        this.channelTimer = null;
-      }
-      this.channelLast = null;
-      this.channelBackoff = 1_000;
-      if (this.socket != null) {
-          this.socket.onmessage = null;
-        this.socket.onclose = null;
-        this.socket.close();
-        this.socket = null;
-      }
-      return true;
-    }
-    this.channelLast = addresses;
-
-    if (!this.socket) {
+  private static async connectSocketInternal(listenAccounts?: boolean): Promise<boolean> {
+    if (this.socket == null) {
       try {
-        this.socket = await new Promise<WebSocket>((resolve, reject) => {
-          const socket = new WebSocket(`${this.getURL()}/`);
-          socket.onopen = () => resolve(socket);
-          socket.onerror = () => reject(new Error('websocket connection error'));
+        const socket = await new Promise<WebSocket>((resolve, reject) => {
+          const candidate = new WebSocket(`${this.getURL()}/`);
+          candidate.onopen = () => resolve(candidate);
+          candidate.onerror = () => reject(new Error('websocket connection error'));
         });
+        socket.onopen = null;
+        socket.onerror = null;
         if (RPC.onNodeMessage && !this.quiet)
           RPC.onNodeMessage('erelay', { args: null, result: null }, 0);
-        this.socket.onopen = null;
-        this.socket.onerror = null;
-        this.channelBackoff = 1_000;
-        this.socket.onmessage = (event) => {
+        this.socket = socket;
+        socket.onmessage = (event) => {
           const message = event.data;
           if (!this.socket || typeof message != 'string')
             return;
@@ -668,62 +511,174 @@ export class Exchange {
             }
           } catch { }
         };
-        this.socket.onclose = () => {
-          if (this.socket != null) {
-            this.socket.onopen = null;
-            this.socket.onerror = null;
-            this.socket.onmessage = null;
-            this.socket.onclose = null;
-            this.socket.close();
+        socket.onclose = () => {
+          if (this.socket == socket) {
+            socket.onmessage = null;
+            socket.onclose = null;
+            socket.close();
             this.socket = null;
+            this.listenSent = null;
+            this.requests.pending.forEach((response) => response.resolve(new Error('connection reset')));
+            this.requests.pending.clear();
           }
-          this.retryChannel();
+          void this.connectSocket();
         };
-      } catch {
-        this.retryChannel();
-        return false;
-      }
+
+        if (!Array.isArray(this.listenTarget)) {
+          if (this.listenTarget !== false && listenAccounts !== false) {
+            const address = AppData.getWalletAddress();
+            if (address != null)
+              this.listenAccounts([address]);
+          }
+        } else {
+          this.listenAccounts(this.listenTarget);
+        }
+      } catch { }
     }
 
-    if (this.socket != null) {
+    if (this.socket != null && !this.ready) {
+      const equityAsset = AppStorage.get(ExchangeField.EquityAsset);
+      if (typeof equityAsset == 'string' && equityAsset.length > 0) {
+        this.setEquityAsset(AssetId.fromHandle(equityAsset));
+      }
+
+      try {
+        const result = await this.fetch('no-cache-internal', 'GET', 'assets', { base: this.equityAsset.chain || undefined });
+        if (result != null) {
+          const tip = Number(result.tip);
+          if (result.tip != null && Number.isFinite(tip))
+            this.tip = tip;
+          this.prices = result.prices || { };
+          this.contracts = Array.isArray(result.contracts) ? result.contracts.map((x: any) => this.toContract(x)) : [];
+          this.descriptors = ((result.descriptors || []) as BlockchainInfo[]).sort((a, b) => UiUtil.toAssetSymbol(a).localeCompare(UiUtil.toAssetSymbol(b)));
+          this.equityRate = result.rate || new BigNumber(0);
+        } else {
+          this.prices = { };
+          this.contracts = [];
+          this.descriptors = [];
+          this.equityRate = new BigNumber(0);
+        }
+        if (!this.equityAsset) {
+          const base = this.prices['__BASE__']?.base || null;
+          this.equityAsset = base ? AssetId.fromHandle(base) : this.equityAsset;
+        }
+
+        this.ready = true;
+        this.orderbook = AppStorage.get(ExchangeField.Orderbook);
+        this.dispatchEvent('exchange:ready', { data: { } });
+      } catch { }
+    }
+
+    const success = this.socket != null && this.ready;
+    if (this.awaitables.length > 0) {
+      [...this.awaitables].forEach((callback) => callback(success));
+      this.awaitables = [];
+    }
+    return success;
+  }
+  static async fetch(policy: 'cache' | 'no-cache' | 'no-cache-internal', method: 'GET' | 'POST' | 'DELETE', location: string, args: Record<string, any>, preflightCache?: PreflightCallback, quiet?: boolean) {
+    const hash = ByteUtil.uint8ArrayToHexString(Hashing.hash512(ByteUtil.utf8StringToUint8Array(JSON.stringify([method, location, args || []]))));
+    try {
+      if (RPC.onCacheLoad != null && (policy == 'cache' || preflightCache)) {
+        let cache = RPC.onCacheLoad(hash);
+        cache = (cache instanceof Promise ? await cache : cache);
+        if (cache != null) {
+          const cachedValue = RPC.fetchObject(cache);
+          if (preflightCache)
+            preflightCache(cachedValue);
+          if (policy == 'cache')
+            return cachedValue;
+        }
+      }
+
+      if (policy == 'cache' || policy == 'no-cache') {
+        await this.connectSocket();
+      }
+
+      if (!this.socket)
+        throw new Error('connection reset');
+
+      const id = (++this.requests.count).toString();
+      const content = JSON.stringify({
+        id: id,
+        method: method.toLowerCase() + '://' + location,
+        params: args
+      });
+      const data: any | Error = await new Promise((resolve, reject) => {
+        const context = { resolve: (_: any) => { } };
+        const timeout = setTimeout(() => context.resolve(new Error('connection timed out')), WEBSOCKET_TIMEOUT);
+        context.resolve = (data: any | Error) => {
+          this.requests.pending.delete(id);
+          clearTimeout(timeout);
+          if (data instanceof Error)
+            reject(data);
+          else
+            resolve(data);
+        };
+        this.requests.pending.set(id, context);
+        if (this.socket != null) {
+          this.socket.send(content);
+        } else {
+          context.resolve(new Error('connection reset'));
+        }
+      });
+      const result = this.fetchResult(hash, data instanceof Error ? { error: data.toString() } : data);
+      if (RPC.onNodeMessage && !this.quiet)
+        RPC.onNodeMessage(location, { args: args, result: result }, content.length + JSON.stringify(data).length);
+      return result;
+    } catch (exception) {
+      if (RPC.onNodeMessage && !this.quiet && quiet !== true)
+        RPC.onNodeMessage(location, { args: [], error: exception }, 0);
+      if (!(exception instanceof Error) && RPC.onCacheLoad != null) {
+        let cache = RPC.onCacheLoad(hash);
+        cache = (cache instanceof Promise ? await cache : cache);
+        if (cache != null)
+          return RPC.fetchObject(cache);
+      }
+      throw exception;
+    }
+  }
+  static listenAccounts(accounts: string[]): boolean {
+    this.listenTarget = accounts;
+    if (this.socket == null)
+      return false;
+
+    const signature = accounts.join(',');
+    if (this.listenSent != signature) {
       this.socket.send(JSON.stringify({
         method: 'post://',
         params: {
-          accounts: addresses
+          accounts: accounts
         },
         id: "connect"
       }));
+      this.listenSent = signature;
     }
-
     return true;
   }
-  private static retryChannel(): void {
-    if (this.socket != null || this.channelTimer != null)
-      return;
+  static async disconnectSocket(): Promise<boolean> {
+    this.ready = false;
+    this.listenTarget = null;
+    this.listenSent = null;
+    this.channelId = null;
 
-    const addresses = this.channelLast;
-    if (addresses == null || addresses.length < 1)
-      return;
+    if (this.awaitables.length > 0) {
+      [...this.awaitables].forEach((callback) => callback(false));
+      this.awaitables = [];
+    }
 
-    const delay = this.channelBackoff;
-    this.channelBackoff = Math.min(this.channelBackoff * 2, 30_000);
-    this.channelTimer = window.setTimeout(() => {
-      this.channelTimer = null;
-      void this.channel(addresses);
-    }, delay);
-  }
-  static async assets(base?: string): Promise<{ prices: PriceDescriptors, descriptors: BlockchainInfo[], contracts: Contract[], tip: number | null, rate: BigNumber | null } | null> {
-    const result = await this.fetch('no-cache-direct', 'GET', `assets`, { base: base });
-    if (!result)
-      return null;
+    this.requests.pending.forEach((response) => response.resolve(new Error('connection reset')));
+    this.requests.pending.clear();
 
-    const tip = Number(result.tip);
-    if (result.tip != null && Number.isFinite(tip))
-      this.tip = tip;
-    if (Array.isArray(result.contracts))
-      result.contracts = result.contracts.map((x: any) => this.toContract(x));
+    if (this.socket == null)
+      return true;
 
-    return result;
+    const socket = this.socket;
+    this.socket = null;
+    socket.onmessage = null;
+    socket.onclose = null;
+    socket.close();
+    return true;
   }
   static async assetQuery(query: string): Promise<AssetId[]> {
     const result = await this.fetch('no-cache', 'GET', `asset/query`, { query: query.trim() });
@@ -995,10 +950,10 @@ export class Exchange {
     const target = AppData.props.exchange;
     if (target == null || target.length == 0)
       return '';
-    const host = target.replace(/^https?:\/\//, '');
+    const host = target.replace(/^wss?:\/\//, '').replace(/^https?:\/\//, '');
     const url = new URL('tcp://' + host);
     const secure = RPC.requiresSecureTransport(url.hostname) || url.port == '443';
-    return (secure ? 'https://' : 'http://') + host;
+    return (secure ? 'wss://' : 'ws://') + host;
   }
   static toOrder(value: any): Order {
     return {

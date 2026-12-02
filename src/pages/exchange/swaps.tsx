@@ -566,14 +566,14 @@ function NewSwap() {
     }
   }, [contract, payAsset, receiveAsset, quote, amountIn, bridge, routing, navigate]);
   useEffectAsync(async () => {
-    await Exchange.establish();
+    await Exchange.connectSocket(false);
     const info = Exchange.amsContract();
     setContract(info);
     if (info != null)
-      Exchange.channel([info.account]);
+      Exchange.listenAccounts([info.account]);
 
     try {
-      await Exchange.synchronize();
+      await Exchange.connectSocket(false);
       setPriceTick((value) => value + 1);
     } catch { }
   }, []);
@@ -1359,7 +1359,7 @@ function AmsNav() {
   const [displayAsset, setDisplayAsset] = useState<string>(Exchange.equityAsset.chain || '');
   const equityAssets = useMemo(() => Exchange.getEquityAssets().slice().sort((a, b) => a[1].localeCompare(b[1])), []);
   useEffectAsync(async () => {
-    await Exchange.synchronize();
+    await Exchange.connectSocket(false);
     setDisplayAsset(Exchange.equityAsset.chain || '');
     window.dispatchEvent(new CustomEvent('ams:display-asset'));
   }, []);
@@ -1372,7 +1372,7 @@ function AmsNav() {
       setDisplayAsset(symbol);
       window.dispatchEvent(new CustomEvent('ams:display-asset'));
       try {
-        await Exchange.synchronize();
+        await Exchange.connectSocket(false);
       } finally {
         setDisplayAsset(Exchange.equityAsset.chain || symbol);
         window.dispatchEvent(new CustomEvent('ams:display-asset'));
@@ -1518,7 +1518,7 @@ export default function SwapsPage() {
     const run = ++loadRun.current;
 
     try {
-      await Exchange.establish();
+      await Exchange.connectSocket(false);
       if (Exchange.tip != null)
         setTipBlock(Exchange.tip);
       const info = Exchange.amsContract();
@@ -1528,7 +1528,7 @@ export default function SwapsPage() {
       setSequencer(info?.parameters?.sequencer ?? null);
       if (info != null) {
         contract.current = info.account;
-        Exchange.channel([info.account]);
+        Exchange.listenAccounts([info.account]);
       }
 
       const found = await Exchange.swapsBooking(asset, amount);
