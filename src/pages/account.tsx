@@ -1,4 +1,3 @@
-import './account.css';
 import { Box, Button, Card, Dialog, Flex, SegmentedControl, Spinner, Tabs, Text } from "@radix-ui/themes";
 import { useNavigate, useParams, useSearchParams, Link } from "react-router";
 import { mdiAlertCircleOutline, mdiAlertDecagram, mdiBankOutline, mdiCheckBold, mdiCheckDecagram, mdiChevronDown, mdiContentCopy, mdiDatabaseOutline, mdiImport, mdiLock, mdiLockOpen, mdiMagnify, mdiOpenInNew, mdiPlus, mdiRefresh } from "@mdi/js";
@@ -25,6 +24,14 @@ import Vault from "../components/vault";
 
 const TRANSACTION_COUNT = 16;
 
+function toAddressRows(raw: unknown): any[] {
+  if (!Array.isArray(raw))
+    return [];
+  return [...raw]
+    .sort((a: any, b: any) => new AssetId(a.asset.id).handle.localeCompare(new AssetId(b.asset.id).handle))
+    .map((item: any) => ({ ...item, addresses: (item.addresses ?? []).map((address: string) => UiUtil.toTaggedAddress(address)) }));
+}
+
 export default function AccountPage() {
   const ownerBaseAddress = AppData.getWalletAddress() || '';
   const ownerAddress = useParams().id || ownerBaseAddress;
@@ -38,17 +45,19 @@ export default function AccountPage() {
   const [vaultBlockchain, setVaultBlockchain] = useState<AssetId | null>(null);
   const [verifiedAssetsOnly, setVerifiedAssetsOnly] = useState<boolean>(false);
   const [blockchains, setBlockchains] = useState<any[]>([]);
-  const [allAssets, setAllAssets] = useState<any[]>([]);
-  const [addresses, setAddresses] = useState<any[]>([]);
+  const [allAssets, setAllAssets] = useState<any[]>((AppData.ssr?.balances as any[] | undefined) ?? []);
+  const [addresses, setAddresses] = useState<any[]>(() => toAddressRows(AppData.ssr?.witnessAccounts));
+  const witnessSeed = useRef<any[] | null>((AppData.ssr?.witnessAccounts as any[] | null) ?? null);
+  const vaultWitnessSeed = useRef<any[] | null>((AppData.ssr?.witnessAccounts as any[] | null) ?? null);
   const [program, setProgram] = useState<string | null>(null);
   const [attestations, setAttestations] = useState<any[]>([]);
   const [participation, setParticipation] = useState<any>(null);
   const [production, setProduction] = useState<any>(null);
   const [selectedAddress, setSelectedAddress] = useState<number>(0);
   const [control, setControl] = useState<'balance' | 'address' | 'storage'>(() => search.get('view') == 'address' ? 'address' : search.get('view') == 'data' ? 'storage' : 'balance');
-  const [finalizedTransactions, setFinalizedTransactions] = useState<{ transaction: any, receipt?: any, state?: SummaryState }[]>([]);
-  const [mempoolTransactions, setMempoolTransactions] = useState<any[]>([]);
-  const [preattestations, setPreattestations] = useState<PreattestationRecord[]>([]);
+  const [finalizedTransactions, setFinalizedTransactions] = useState<{ transaction: any, receipt?: any, state?: SummaryState }[]>((AppData.ssr?.transactions as { transaction: any, receipt?: any, state?: SummaryState }[] | undefined) ?? []);
+  const [mempoolTransactions, setMempoolTransactions] = useState<any[]>((AppData.ssr?.mempoolTransactions as any[] | undefined) ?? []);
+  const [preattestations, setPreattestations] = useState<PreattestationRecord[]>((AppData.ssr?.preattestations as PreattestationRecord[] | undefined) ?? []);
   const [moreTransactions, setMoreTransactions] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [rpcError, setRpcError] = useState<string | null>(null);
@@ -170,7 +179,11 @@ export default function AccountPage() {
   const findMempoolPreattestations = useCallback(async () => {
     try {
       const addresses = new Set<string>();
-      (await RPC.fetchAll((offset, count) => RPC.getWitnessAccounts(ownerAddress, offset, count)))?.forEach((item: any) => {
+      const seededWitness = witnessSeed.current != null;
+      const witnessAccounts = seededWitness ? witnessSeed.current : await RPC.fetchAll((offset, count) => RPC.getWitnessAccounts(ownerAddress, offset, count));
+      if (seededWitness)
+        witnessSeed.current = null;
+      witnessAccounts?.forEach((item: any) => {
         if (item != null && typeof item == 'object' && ('addresses' in item) && Array.isArray(item.addresses)) {
           for (let i = 0; i < item.addresses.length; i++) {
             addresses.add(item.addresses[i]);
@@ -189,6 +202,11 @@ export default function AccountPage() {
       case 'address':
         tasks.push((async () => {
           try {
+            if (witnessSeed.current != null) {
+              setAddresses(toAddressRows(witnessSeed.current));
+              witnessSeed.current = null;
+              return;
+            }
             let addressData = await RPC.fetchAll((offset, count) => RPC.getWitnessAccounts(ownerAddress, offset, count));
             if (Array.isArray(addressData) && addressData.length > 0) {
               addressData = addressData.sort((a, b) => new AssetId(a.asset.id).handle.localeCompare(new AssetId(b.asset.id).handle)).map((item) => ({ ...item, addresses: item.addresses.map((address: string) => UiUtil.toTaggedAddress(address)) }));
@@ -282,17 +300,32 @@ export default function AccountPage() {
   useEffect(() => {
     setControl(search.get('view') == 'address' ? 'address' : search.get('view') == 'data' ? 'storage' : 'balance');
   }, [search]);
+  const seeded = useRef<boolean>(AppData.ssr?.transactions != null);
+  const mempoolSeeded = useRef<boolean>(Array.isArray(AppData.ssr?.mempoolTransactions));
   useEffectAsync(async () => {
-    if (!AppData.tip)
-      await AppData.sync();
-    
+    const syncTask = AppData.sync();
     const nextState = { control: control, ownerAddress: ownerAddress, nonce: nonce };
-    const tasks = nextState.ownerAddress != prevState.current.ownerAddress || nextState.nonce != prevState.current.nonce ? [
+    const seededRun = seeded.current;
+    seeded.current = false;
+    const mempoolRun = mempoolSeeded.current;
+    mempoolSeeded.current = false;
+    const mempoolTasks = mempoolRun ? [] : [findMempoolTransactions(), findMempoolPreattestations()];
+    const tasks = seededRun ? (control == 'storage' ? [
+      syncTask,
       updateAccountData(),
-      findMempoolTransactions(),
-      findMempoolPreattestations(),
+      ...mempoolTasks
+    ] : [
+      syncTask,
+      ...mempoolTasks
+    ]) : nextState.ownerAddress != prevState.current.ownerAddress || nextState.nonce != prevState.current.nonce ? [
+      syncTask,
+      updateAccountData(),
+      ...mempoolTasks,
       findTransactions(true)
-    ] : [updateAccountData()];
+    ] : [
+      syncTask,
+      updateAccountData()
+    ];
     prevState.current = nextState;
     await Promise.all(tasks);
     setLoading(false);
@@ -329,7 +362,7 @@ export default function AccountPage() {
           if (state.blockId != null)
             clearTimeout(state.blockId);
           state.blockId = setTimeout(() => {
-            AppData.sync().then(() => setNonce(prev => prev + 1));
+            AppData.sync(true).then(() => setNonce(prev => prev + 1));
             state.blockId = null;
           }, 1000);
           break;
@@ -338,7 +371,7 @@ export default function AccountPage() {
           if (state.transactionId != null)
             clearTimeout(state.transactionId);
           state.transactionId = setTimeout(() => {
-            AppData.sync().then(() => setNonce(prev => prev + 1));
+            AppData.sync(true).then(() => setNonce(prev => prev + 1));
             state.transactionId = null;
           }, 1000);
           break;
@@ -477,7 +510,7 @@ export default function AccountPage() {
           {
             rpcError != null &&
             <>
-              <div className="callout err">
+              <div className="callout err fx-in">
                 <Icon path={mdiAlertCircleOutline} size={1}></Icon>
                 <span><b>Node offline.</b> { rpcError } Your funds are safe on-chain — balances update once the node reconnects.</span>
               </div>
@@ -521,13 +554,13 @@ export default function AccountPage() {
             <Tabs.Content value="address">
               {
                 filteredAddress != null &&
-                <Card style={{ padding: 20 }}>
+                <Card className="fx-in" style={{ padding: 20 }}>
                   <AddressView address={filteredAddress} onExit={() => setSelectedAddress(-1)}></AddressView>
                 </Card>
               }
               {
                 !filteredAddress &&
-                <Card style={{ padding: '6px 18px' }}>
+                <Card className="fx-in" style={{ padding: '6px 18px' }}>
                   {
                     filteredAddresses.map((item, index) =>
                       <div key={item.asset.id + '_address_select_' + index.toString()} className="asset-row" style={{ cursor: 'pointer' }} onClick={() => {
@@ -558,7 +591,7 @@ export default function AccountPage() {
             <Tabs.Content value="balance">
               {
                 !assets.length && !loading &&
-                <Card style={{ padding: 0 }}>
+                <Card className="fx-in" style={{ padding: 0 }}>
                   <div className="empty">
                     <div className="art"><Icon path={mdiBankOutline} size={1.75}></Icon></div>
                     <h4>{ self ? 'Your wallet is ready' : 'Nothing here yet' }</h4>
@@ -568,10 +601,10 @@ export default function AccountPage() {
               }
               {
                 assets.length > 0 &&
-                <Card style={{ padding: '6px 18px' }}>
+                <Card className="fx-in" style={{ padding: '6px 18px' }}>
                   {
                     assets.map((item) =>
-                      <div key={item.asset.id + '_balance'} className="asset-row">
+                      <div key={item.asset.id + '_balance'} className="asset-row fx-in">
                         <AssetImage asset={item.asset} iconSize="40px"></AssetImage>
                         <div className="asset-main">
                           <div className="asset-name"><AssetName asset={item.asset} size="3"></AssetName></div>
@@ -594,7 +627,7 @@ export default function AccountPage() {
               {
                 self && (
                   <Box id="tg-bridge-panel" style={{ marginTop: 18 }}>
-                    <Vault blockchains={blockchains} blockchain={vaultBlockchain || undefined} assets={allAssets} highlight={!assets.length && !loading}></Vault>
+                    <Vault blockchains={blockchains} blockchain={vaultBlockchain || undefined} assets={allAssets} highlight={!assets.length && !loading} initialWitnessAccounts={vaultWitnessSeed.current}></Vault>
                   </Box>
                 )
               }
@@ -605,7 +638,7 @@ export default function AccountPage() {
                 <>
                   {
                     program != null &&
-                    <Card style={{ padding: 20 }}>
+                    <Card className="fx-in" style={{ padding: 20 }}>
                       <div className="card-title">Smart contract</div>
                       <div className="dl">
                         <div className="dl-row">
@@ -617,7 +650,7 @@ export default function AccountPage() {
                   }
                   {
                     production != null && production.stake != null &&
-                  <Card style={{ padding: 20, marginTop: program != null ? 14 : undefined }}>
+                  <Card className="fx-in" style={{ padding: 20, marginTop: program != null ? 14 : undefined }}>
                     <div className="card-title">Block production</div>
                     <span className="badge ok">
                       PRODUCER ACTIVE IN BLOCK { production.block_number.toNumber() }
@@ -645,7 +678,7 @@ export default function AccountPage() {
                   }
                   {
                     participation != null &&
-                    <Card style={{ padding: 20, marginTop: 14 }}>
+                    <Card className="fx-in" style={{ padding: 20, marginTop: 14 }}>
                       <div className="card-title">Vault participation</div>
                       <span className={participation.stake != null ? 'badge ok' : 'badge err'}>
                         PARTICIPANT { participation.stake != null ? 'ACTIVE' : 'OFFLINE' }{ participation.stake != null ? ' IN BLOCK ' + participation.block_number.toNumber() : (' FROM BLOCK ' + participation.block_number.toNumber()) }
@@ -668,7 +701,7 @@ export default function AccountPage() {
                   }
                   {
                     attestations.map((attestation, ai) =>
-                      <Card key={attestation.asset.id + '_attestation_' + ai} style={{ padding: 20, marginTop: 14 }}>
+                      <Card key={attestation.asset.id + '_attestation_' + ai} className="fx-in" style={{ padding: 20, marginTop: 14 }}>
                         <div className="card-title">Vault attestation — { Assetlist.toName(new AssetId(attestation.asset.id)) }</div>
                         <span className={attestation.stake != null ? 'badge ok' : 'badge err'}>
                           ATTESTATION { attestation.stake != null ? 'ACTIVE' : 'OFFLINE' }{ attestation.stake != null ? ' IN BLOCK ' + attestation.block_number.toNumber() : (' FROM BLOCK ' + attestation.block_number.toNumber()) }
@@ -710,7 +743,7 @@ export default function AccountPage() {
           <InfiniteScroll dataLength={transactions.length} hasMore={moreTransactions} next={findTransactions} loader={<div></div>}>
             {
               dayGroups.map((group) =>
-                <div key={group.label}>
+                <div key={group.label} className="fx-in">
                   <div className="day-label">{ group.label }</div>
                   <Card style={{ padding: '4px 18px' }}>
                     {

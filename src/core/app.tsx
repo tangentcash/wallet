@@ -1,6 +1,6 @@
-import { lazy, StrictMode, useEffect, useState } from "react";
+import { createElement, lazy, StrictMode, useEffect, useState, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { BrowserRouter, NavigateFunction, Route, Routes } from "react-router";
+import { BrowserRouter, NavigateFunction, Route, Routes, StaticRouter } from "react-router";
 import { Box, Theme } from "@radix-ui/themes";
 import { AssetId, Uint256, Hashsig, Chain, Signing, Seckey, Pubkey, Pubkeyhash } from 'tangentsdk/algorithm';
 import { WalletKeychain, WalletType, NetworkType, TransactionInput, TransactionOutput, RPC } from 'tangentsdk/rpc';
@@ -16,24 +16,67 @@ import Mainnet from './../configs/mainnet.json';
 import BigNumber from "bignumber.js";
 
 BigNumber.config({ DECIMAL_PLACES: 18, ROUNDING_MODE: 1 });
-const RestorePage = lazy(() => import("./../pages/restore"));
-const ExplorerPage = lazy(() => import("./../pages/explorer"));
-const HypePage = lazy(() => import("./../pages/hype"));
-const LegalPage = lazy(() => import("./../pages/legal"));
-const ErrorPage = lazy(() => import("./../pages/error"));
-const ConfigurePage = lazy(() => import("./../pages/configure"));
-const AccountPage = lazy(() => import("./../pages/account"));
-const BlockPage = lazy(() => import("./../pages/block"));
-const TransactionPage = lazy(() => import("./../pages/transaction"));
-const ProgramPage = lazy(() => import("./../pages/program"));
-const InteractionPage = lazy(() => import("./../pages/interaction"));
-const MarketsPage = lazy(() => import("../pages/exchange/markets"));
-const OrderbookPage = lazy(() => import("../pages/exchange/orderbook"));
-const SwapsPage = lazy(() => import("../pages/exchange/swaps"));
 
-declare global {
-  interface Window {
-    TangentNative?: { setSystemBars(dark: boolean): void };
+export type MarkerData = {
+  path: string,
+  at: number,
+  data: Record<string, unknown>
+};
+
+export class SsrMarker {
+  static readonly maxAgeMs = 90000;
+
+  static serialize(marker: MarkerData): string {
+    return JSON.stringify(SsrMarker.tag(marker)).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, '');
+  }
+  static deserialize<T = MarkerData>(json: string): T {
+    const revive = (value: unknown): unknown => {
+      if (value == null || typeof value != 'object')
+        return value;
+      if (Array.isArray(value))
+        return value.map(revive);
+      if ('$b' in value && typeof value.$b == 'string')
+        return new BigNumber(value.$b, 10);
+      if ('$a' in value && value.$a != null && typeof value.$a == 'object' && !Array.isArray(value.$a)) {
+        const asset: Record<string, unknown> = Object.create(AssetId.prototype) as Record<string, unknown>;
+        for (const [key, item] of Object.entries(value.$a))
+          asset[key] = revive(item);
+        return asset;
+      }
+      if ('$u' in value && typeof value.$u == 'string')
+        return new Uint8Array((value.$u.match(/.{2}/g) || []).map((h) => parseInt(h, 16)));
+      if ('$d' in value && typeof value.$d == 'string')
+        return new Date(value.$d);
+      const result: Record<string, unknown> = {};
+      for (const [key, item] of Object.entries(value))
+        result[key] = revive(item);
+      return result;
+    };
+    return revive(JSON.parse(json)) as T;
+  }
+  private static tag(value: unknown): unknown {
+    if (value == null)
+      return value;
+    if (BigNumber.isBigNumber(value))
+      return { $b: value.toString(10) };
+    if (value instanceof AssetId)
+      return { $a: SsrMarker.tag({ ...value }) };
+    if (value instanceof Uint8Array)
+      return { $u: Array.from(value, (b) => b.toString(16).padStart(2, '0')).join('') };
+    if (value instanceof Date)
+      return { $d: value.toISOString() };
+    if (Array.isArray(value))
+      return value.map(SsrMarker.tag);
+    if (typeof value == 'object') {
+      const result: Record<string, unknown> = {};
+      for (const [key, item] of Object.entries(value)) {
+        const tagged = SsrMarker.tag(item);
+        if (tagged !== undefined)
+          result[key] = tagged;
+      }
+      return result;
+    }
+    return value;
   }
 }
 
@@ -239,7 +282,7 @@ export enum AppPermission {
 }
 
 export class AppData {
-  private static syncing: Promise<boolean> | null = null;
+  static syncs: ((success: boolean) => void)[] = [];
   static root: Root | null = null;
   static server: ConnectionState | null = null;
   static state: AppState = {
@@ -262,7 +305,15 @@ export class AppData {
   static wallet: WalletKeychain | null = null;
   static tip: BigNumber | null = null;
   static tauriRef: any = null;
+  static ssr: Record<string, unknown> | null = null;
   static approveTransaction: ((proof: { hash: Uint256, message: Uint8Array, signature: Hashsig } | null) => void) | null = null;
+
+  static preload(data: Record<string, unknown> | null): void {
+    this.ssr = data;
+    const seed = data != null && 'tip' in data ? data.tip : undefined;
+    const tip = typeof seed == 'number' || typeof seed == 'string' ? new BigNumber(seed) : BigNumber.isBigNumber(seed) ? seed : null;
+    this.tip = tip != null && tip.isFinite() ? tip : null;
+  }
 
   private static verifyAccount(top: [WalletType, string | string[]]): boolean {
     return top != null && Array.isArray(top) && top.length == 2 && typeof top[0] == 'string' && (Array.isArray(top[1]) || typeof top[1] == 'string');
@@ -322,13 +373,15 @@ export class AppData {
     const error = (data as any).error;
     if (error) {
       console.error('[rpc]', method, data);
-      AlertBox.open(AlertType.Error, `${error.message || error} on ${method}`);
+      if (!AppData.isSSR())
+        AlertBox.open(AlertType.Error, `${error.message || error} on ${method}`);
     } else {
       console.log('[rpc]', method, data);
     }
   }
   static save(silent: boolean = false): void {
     AppStorage.set(StorageField.App, this.props);
+    this.setCookie();
     if (!silent) {
       this.setState();
     }
@@ -354,7 +407,7 @@ export class AppData {
     return this.tauriRef;
   }
   private static syncSystemBars(): void {
-    const native = window.TangentNative;
+    const native = typeof window != 'undefined' ? (window as { TangentNative?: { setSystemBars(dark: boolean): void }; }).TangentNative : undefined;
     if (native != null && typeof native.setSystemBars == 'function') {
       try {
         native.setSystemBars(this.props.appearance === 'dark');
@@ -411,11 +464,12 @@ export class AppData {
     return true;
   }
   static async destroyWallet(fully: boolean): Promise<boolean | 'wipe'> {
-    const destroyEverything = (): 'wipe' => {  
+    const destroyEverything = (): 'wipe' => {
       SafeStorage.wipe();
       this.wallet = null;
       this.props.account = null;
       this.setState();
+      this.setCookie();
       return 'wipe';
     };
     if (fully) {
@@ -613,41 +667,50 @@ export class AppData {
       result.receipt = receipt;
     return result;
   }
-  static sync(): Promise<boolean> {
-    if (this.syncing == null) {
-      this.syncing = (async () => {
-        try {
-          const tipNumber = await RPC.getBlockTipNumber();
+  static sync(forcefully?: boolean): Promise<boolean> {
+    return new Promise<boolean>((resolve): any => {   
+      if (!forcefully) {
+        if (this.tip != null) {
+            return resolve(true);
+        } else if (this.ssr?.tip != null) {
+          this.tip = typeof this.ssr.tip == 'number' || typeof this.ssr.tip == 'string' ? new BigNumber(this.ssr.tip) : BigNumber.isBigNumber(this.ssr.tip) ? this.ssr.tip : null;
+          if (this.tip != null) {
+            return resolve(true);
+          }
+        }
+      }
+      
+      this.syncs.push(resolve);
+      if (this.syncs.length == 1) {
+        RPC.getBlockTipNumber().then((tipNumber: any) => {
           if (typeof tipNumber == 'string')
             this.tip = new BigNumber(tipNumber, 16);
           else if (BigNumber.isBigNumber(tipNumber))
             this.tip = tipNumber;
-          return true;
-        } catch {
-          return false;
-        } finally {
-          this.syncing = null;
-        }
-      })();
-    }
-    return this.syncing;
+          else if (typeof tipNumber == 'number' && Number.isFinite(tipNumber))
+            this.tip = new BigNumber(tipNumber);
+          [...this.syncs].forEach((callback) => callback(true));
+        }).catch(() => [...this.syncs].forEach((callback) => callback(false))).finally(() => this.syncs = []);
+      }
+    });
   }
-  static async main(): Promise<void> {
+  static async main(ssrNoRender?: boolean): Promise<void> {
     const props: AppProps | null = AppStorage.get(StorageField.App);
-    if (this.isApp())
+    if (this.isApp()) {
       this.tauri().then((tauri) => tauri.invoke('platform_type').then((value: string) => {
         this.platform = value as 'desktop' | 'mobile' | 'unknown';
         if (this.platform == 'mobile')
           document.documentElement.classList.add('tauri-mobile');
       }));
+    }
+
     if (!props) {
-      const systemThemeDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const systemThemeDark = typeof window != 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
       this.props.appearance = systemThemeDark ? 'dark' : 'light';
       this.save(true);
     } else {
       this.props = props;
     }
-    this.syncSystemBars();
 
     RPC.applyImplementation({
       onNodeMessage: this.nodeMessage,
@@ -655,7 +718,11 @@ export class AppData {
       onCacheLoad: (path: string): Promise<any | null> => BigStorage.get((this.defs.cachePrefix || 'V') + ':' + path),
       onCacheKeys: (): Promise<string[]> => BigStorage.keys().then(x => x.filter((v) => v.startsWith((this.defs.cachePrefix || 'V'))).map((v) => v.substring((this.defs.cachePrefix || 'V').length + 1)))
     });
+    this.setCookie();
+    this.syncSystemBars();
     this.reconfigure(null, AppPermission.ReadOnly);
+    if (ssrNoRender === true)
+      return;
     this.render();
   }
   static reconfigure(network: NetworkType | null, type: AppPermission): void {
@@ -722,21 +789,6 @@ export class AppData {
       input.click();
     })
   }
-  static removeSplashscreen(latency: number = 500): Promise<boolean> {
-    return new Promise<boolean>((resolve) => {
-      const splashscreen = document.getElementById('splashscreen');
-      if (splashscreen != null) {
-        splashscreen.style.transition = `opacity ${latency}ms linear`;
-        splashscreen.style.opacity = '0';
-        setTimeout(() => {
-          splashscreen.remove();
-          resolve(true);
-        }, latency);
-      } else {
-        resolve(false);
-      }
-    });
-  }
   static saveFile(name: string, type: string, data: string): void {
     const link = document.createElement("a");
     document.body.appendChild(link);
@@ -771,6 +823,11 @@ export class AppData {
     if (this.state.setState != null)
       this.state.setState(++this.state.count);
   }
+  static setCookie() {
+    try {
+      document.cookie = `tga=${encodeURIComponent(this.props.account || '')}; Path=/; Max-Age=${this.props.account ? 31536000 : 0}; SameSite=Lax${typeof location != 'undefined' && location.protocol == 'https:' ? '; Secure' : ''}`;
+    } catch { }
+  }
   static getWalletMnemonic(): string[] | null | undefined {
     return this.isWalletReady() ? this.wallet?.mnemonic : null;
   }
@@ -797,12 +854,13 @@ export class AppData {
     return SafeStorage.hasEncryptedKey();
   }
   static isApp(): boolean {
-    // @ts-ignore
-    return !!window.__TAURI_INTERNALS__ || !!window.__TAURI__;
+    return typeof window != 'undefined' ? !!(window as any).__TAURI_INTERNALS__ || !!(window as any).__TAURI__ : false;
   }
   static isDev(): boolean {
-    // @ts-ignore
-    return import.meta.env.DEV;
+    return (import.meta as any).env.DEV;
+  }
+  static isSSR(): boolean {
+    return (globalThis as typeof globalThis & { __SSR__?: boolean }).__SSR__ === true;
   }
   static defaultNetwork(): NetworkType {
     return NetworkType.Mainnet;
@@ -812,36 +870,97 @@ export class AppData {
   }
 }
 
-export function App() {
+const PAGE_LOADERS = {
+  restore: () => import("./../pages/restore"),
+  explorer: () => import("./../pages/explorer"),
+  hype: () => import("./../pages/hype"),
+  legal: () => import("./../pages/legal"),
+  error: () => import("./../pages/error"),
+  configure: () => import("./../pages/configure"),
+  account: () => import("./../pages/account"),
+  block: () => import("./../pages/block"),
+  transaction: () => import("./../pages/transaction"),
+  program: () => import("./../pages/program"),
+  interaction: () => import("./../pages/interaction"),
+  markets: () => import("../pages/exchange/markets"),
+  orderbook: () => import("../pages/exchange/orderbook"),
+  swaps: () => import("../pages/exchange/swaps")
+} satisfies Record<string, () => Promise<{ default: ComponentType }>>;
+const SSR_PAGES: Record<string, ReactNode> = { };
+const LAZY_PAGES: Record<string, LazyExoticComponent<ComponentType>> = Object.fromEntries(Object.entries(PAGE_LOADERS).map(([id, load]) => [id, lazy(load)]));
+
+export async function useSsrPages(): Promise<void> {
+  await Promise.all(Object.entries(PAGE_LOADERS).map(async ([id, load]) => {
+    const module = await load();
+    SSR_PAGES[id] = createElement(module.default);
+  }));
+}
+export function Page(props: { id: string }): ReactNode {
+  if (props.id == 'home')
+    return AppData.isWalletExists() ? <Page id="account" /> : (AppData.isApp() ? <Page id="restore" /> : <Page id="hype" />);
+
+  if (AppData.isSSR())
+    return SSR_PAGES[props.id] ?? null;
+  
+  const Lazy = LAZY_PAGES[props.id];
+  return <Lazy />;
+}
+export function App(props?: { location?: string }): ReactNode {
   const [state, setState] = useState(0);
   AppData.state.setState = setState;
   useEffect(() => {
-    AppData.removeSplashscreen();
+    const start = window.location.pathname + window.location.search;
+    const clear = () => {
+      if (window.location.pathname + window.location.search == start)
+        return;
+      if (AppData.ssr != null)
+        AppData.ssr = null;
+      document.getElementById('fx-bypass')?.remove();
+    };
+    const push = history.pushState.bind(history);
+    const replace = history.replaceState.bind(history);
+    history.pushState = (...args: Parameters<History['pushState']>) => { push(...args); clear(); };
+    history.replaceState = (...args: Parameters<History['replaceState']>) => { replace(...args); clear(); };
+    window.addEventListener('popstate', clear);
+    return () => {
+      history.pushState = push;
+      history.replaceState = replace;
+      window.removeEventListener('popstate', clear);
+    };
   }, []);
 
+  const RouterContent = () => <>
+    <Routes>
+      <Route path="/" element={<Page id="home" />} />
+      <Route path="/configure" element={<Page id="configure" />} />
+      <Route path="/explorer" element={<Page id="explorer" />} />
+      <Route path="/interaction" element={<Page id="interaction" />} />
+      <Route path="/block/:id" element={<Page id="block" />} />
+      <Route path="/transaction/:id" element={<Page id="transaction" />} />
+      <Route path="/program/:id" element={<Page id="program" />} />
+      <Route path="/account/:id" element={<Page id="account" />} />
+      <Route path="/restore" element={<Page id="restore" />} />
+      <Route path="/app" element={<Page id="hype" />} />
+      <Route path="/legal" element={<Page id="legal" />} />
+      <Route path="/market/:orderbook" element={<Page id="orderbook" />} />
+      <Route path="/markets/:account?" element={<Page id="markets" />} />
+      <Route path="/swaps/:booking?" element={<Page id="swaps" />} />
+      <Route path="*" element={<Page id="error" />} />
+    </Routes>
+    <Navbar></Navbar>
+  </>;
   return (
     <Theme appearance={AppData.props.appearance} accentColor="lime" radius="full" id={state.toString()}>
       <Box minHeight="100vh" minWidth="285px" className="app-shell" id="tg-app-shell">
-        <BrowserRouter>
-          <Routes>
-            <Route path="/" element={AppData.isWalletExists() ? <AccountPage /> : (AppData.isApp() ? <RestorePage /> : <HypePage />)} />
-            <Route path="/configure" element={<ConfigurePage />} />
-            <Route path="/explorer" element={<ExplorerPage />} />
-            <Route path="/interaction" element={<InteractionPage />} />
-            <Route path="/block/:id" element={<BlockPage />} />
-            <Route path="/transaction/:id" element={<TransactionPage />} />
-            <Route path="/program/:id" element={<ProgramPage />} />
-            <Route path="/account/:id" element={<AccountPage />} />
-            <Route path="/restore" element={<RestorePage />} />
-            <Route path="/app" element={<HypePage />} />
-            <Route path="/legal" element={<LegalPage />} />
-            <Route path="/market/:orderbook" element={<OrderbookPage />} />
-            <Route path="/markets/:account?" element={<MarketsPage />} />
-            <Route path="/swaps/:booking?" element={<SwapsPage />} />
-            <Route path="*" element={<ErrorPage />} />
-          </Routes>
-          <Navbar></Navbar>
-        </BrowserRouter>
+        {
+          props?.location != null ?
+          <StaticRouter location={props.location}>
+            <RouterContent />
+          </StaticRouter> :
+          <BrowserRouter>
+            <RouterContent />
+          </BrowserRouter>
+        }
       </Box>
       <Alert appearance={ AppData.props.appearance }></Alert>
     </Theme>

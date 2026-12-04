@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from "react-router";
 import { useEffectAsync } from "../core/react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Box, Button, IconButton } from "@radix-ui/themes";
 import { EventResolver, RPC, type SummaryState } from "tangentsdk/rpc";
 import { UiUtil } from "tangentsdk/ui";
@@ -31,9 +31,9 @@ function toSubtransactionReceipt(data: TransactionTarget, subtransaction: Subtra
 export default function TransactionPage() {
   const params = useParams();
   const navigate = useNavigate();
-  const [targets, setTargets] = useState<TransactionTarget[] | null>(null);
+  const [targets, setTargets] = useState<TransactionTarget[] | null>((AppData.ssr?.targets as TransactionTarget[] | undefined) ?? null);
   const [timeoutId, setTimeoutId] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState<boolean>(AppData.ssr?.targets == null);
   useEffect(() => {
     const target = targets != null && targets.length > 0 ? targets[0] : null;
     AppData.setTitle((target != null ? toTransactionLabel(target.transaction, UiUtil.toTransactionType(target.transaction.type ?? '')) : 'Transaction') + (params.id != null ? ' ' + UiUtil.toAddress(params.id, 12) : ''));
@@ -88,16 +88,20 @@ export default function TransactionPage() {
         }
       }
 
-      if (!AppData.tip)
-        await AppData.sync();
-
+      await AppData.sync();
       setTargets(results);
     } catch {
       setTargets(null);
     }
     setTimeoutId(setTimeout(() => fetchTransaction(), Chain.policy.BLOCK_TIME * 3) as any);
   }, [params.id]);
+  const seeded = useRef<boolean>(AppData.ssr?.targets != null);
   useEffectAsync(async () => {
+    if (seeded.current) {
+      seeded.current = false;
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     await fetchTransaction();
     setLoading(false);
@@ -120,7 +124,7 @@ export default function TransactionPage() {
       return delta == null ? <span className="badge ok">FINALIZED</span> : <span className={'badge ' + (delta.plus(1).gt(2) ? 'ok' : 'warn')}>{ UiUtil.toCount('confirmation', delta.plus(1)).toUpperCase() }</span>;
     })() : null;
     return (
-      <Box pt="4" pb="8" maxWidth="680px" mx="auto">
+      <Box pt="4" pb="8" maxWidth="680px" mx="auto" className="fx-in">
         <div className="page-head" style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <IconButton variant="ghost" size="3" color="gray" aria-label="Back" onClick={() => navigate(-1)}>
@@ -161,7 +165,7 @@ export default function TransactionPage() {
     )
   } else {
     return (
-      <Box pt="4" pb="8" maxWidth="680px" mx="auto">
+      <Box pt="4" pb="8" maxWidth="680px" mx="auto" className="fx-in">
         <div className="page-head" style={{ marginBottom: 12 }}>
           <div className="page-title" style={{ fontSize: 20 }}>Transaction</div>
           <span className="badge err">NOT FOUND</span>

@@ -164,7 +164,8 @@ export function Maker(props: {
     }
   }, [props.tiers, realSide, state.slippage, hasSlippage]);
   const orderPayload = useMemo((): {
-    pays: Record<string, string>,    primaryAssetHash: string,
+    pays: Record<string, string>,
+    primaryAssetHash: string,
     secondaryAssetHash: string,
     condition: OrderCondition,
     policy: OrderPolicy,
@@ -196,7 +197,8 @@ export function Maker(props: {
         if (!finalSlippage.value.gte(0))
           return null;
 
-        return {          ...submitAssets,
+        return {
+          ...submitAssets,
           condition: state.condition,
           policy: policy,
           side: realSide,
@@ -209,7 +211,8 @@ export function Maker(props: {
         if (!finalPrice.gt(0))
           return null;
 
-        return {          ...submitAssets,
+        return {
+          ...submitAssets,
           condition: state.condition,
           policy: policy,
           side: realSide,
@@ -226,7 +229,8 @@ export function Maker(props: {
         if (!finalStopPrice.gt(0))
           return null;
 
-        return {          ...submitAssets,
+        return {
+          ...submitAssets,
           condition: state.condition,
           policy: policy,
           side: realSide,
@@ -244,7 +248,8 @@ export function Maker(props: {
         if (!finalStopPrice.gt(0))
           return null;
 
-        return {          ...submitAssets,
+        return {
+          ...submitAssets,
           condition: state.condition,
           policy: policy,
           side: realSide,
@@ -270,7 +275,8 @@ export function Maker(props: {
         if (!finalTrailingDistance.value.gte(0))
           return null;
 
-        return {          ...submitAssets,
+        return {
+          ...submitAssets,
           condition: state.condition,
           policy: policy,
           side: realSide,
@@ -298,7 +304,8 @@ export function Maker(props: {
         if (!finalTrailingDistance.value.gte(0))
           return null;
 
-        return {          ...submitAssets,
+        return {
+          ...submitAssets,
           condition: state.condition,
           policy: policy,
           side: realSide,
@@ -313,7 +320,8 @@ export function Maker(props: {
         return null;
     }
   }, [props.primaryAsset, props.secondaryAsset, props.reversed, realSide, submitPrice, submitSlippage, submitDelta, state, policy, valueBalance]);
-  const poolPayload = useMemo((): {    swappingAssetHash?: string,
+  const poolPayload = useMemo((): {
+    swappingAssetHash?: string,
     swappingPays?: Record<string, string>,
     swappingSlippage?: string,
     primaryAssetHash: string,
@@ -352,7 +360,8 @@ export function Maker(props: {
     
     const primaryPays: Record<string, string> = Exchange.toPayment(new BigNumber(primary.value), balances.primary.assets);
     const secondaryPays: Record<string, string> = Exchange.toPayment(new BigNumber(secondary.value), balances.secondary.assets);
-    return {      primaryAssetHash: props.reversed ? props.secondaryAsset.id : props.primaryAsset.id,
+    return {
+      primaryAssetHash: props.reversed ? props.secondaryAsset.id : props.primaryAsset.id,
       secondaryAssetHash: props.reversed ? props.primaryAsset.id : props.secondaryAsset.id,
       primaryPays: props.reversed ? secondaryPays : primaryPays,
       secondaryPays: props.reversed ? primaryPays : secondaryPays,

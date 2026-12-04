@@ -1,5 +1,5 @@
 import { Box, Button, Dialog, Flex, IconButton, SegmentedControl, Select, Text, TextField, Tooltip } from "@radix-ui/themes";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, type ComponentProps, type ComponentType, useEffect, useMemo, useRef, useState } from "react";
 import { useEffectAsync } from "../core/react";
 import { AssetId } from "tangentsdk/algorithm";
 import { RPC } from "tangentsdk/rpc";
@@ -11,6 +11,7 @@ import { AssetName } from "../components/asset-name";
 import { AddressView, toTextAddress } from "../components/address";
 import { Link, useNavigate } from "react-router";
 import { AlertBox, AlertType } from "../components/alert";
+import type WcAdapterComponent from "./wc/adapter";
 import { mdiAlertCircleOutline, mdiClose, mdiInformationOutline, mdiPlus } from "@mdi/js";
 import { addressToMemo, WcAsset, WcContext } from "./wc/types";
 import { BigStorage } from "../core/storage";
@@ -40,10 +41,11 @@ type WcSession = {
   amount: string;
 };
 
-const WcAdapter = lazy(() => import('./wc/adapter'));
+const WcAdapter: ComponentType<ComponentProps<typeof WcAdapterComponent>> = (import.meta as any).env.SSR ? () => null : lazy(() => import('./wc/adapter'));
 
-export default function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId, highlight?: boolean }) {
+export default function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId, highlight?: boolean, initialWitnessAccounts?: any[] | null }) {
   const ownerAddress = AppData.getWalletAddress() || '';
+  const witnessSeed = useRef<any[] | null>(props.initialWitnessAccounts ?? null);
   const navigate = useNavigate();
   const [blockchainIndex, setBlockchainIndex] = useState<number>(-1);
   const [addresses, setAddresses] = useState<any[]>([]);
@@ -188,9 +190,11 @@ export default function Vault(props: { blockchains: any[], assets: any[], blockc
       if (!asset)
         throw false;
 
+      const seededWitness = witnessSeed.current;
+      witnessSeed.current = null;
       let [bridgeData, accountData] = await Promise.all([
         RPC.fetchAll((offset, count) => RPC.getBestBridgeInstancesByBalance(new AssetId(asset.id), offset, count)),
-        ownerAddress ? RPC.fetchAll((offset, count) => RPC.getWitnessAccounts(ownerAddress, offset, count)) : new Promise<any[]>((resolve) => resolve([]))
+        ownerAddress ? (seededWitness != null ? Promise.resolve(seededWitness) : RPC.fetchAll((offset, count) => RPC.getWitnessAccounts(ownerAddress, offset, count))) : new Promise<any[]>((resolve) => resolve([]))
       ]);
       if (!Array.isArray(bridgeData) || !bridgeData.length) {
         bridgeData = await RPC.fetchAll((offset, count) => RPC.getBestBridgeInstancesBySecurity(new AssetId(asset.id), offset, count));

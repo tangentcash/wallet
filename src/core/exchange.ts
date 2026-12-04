@@ -10,6 +10,12 @@ import Currencies from './../configs/currencies.json'
 
 const WEBSOCKET_TIMEOUT = 24000;
 
+export type PolyAsset = (AssetId & { liquidity?: BigNumber });
+
+export type PriceDescriptors = Record<string, { whitelist: boolean, base: string | null, price: { open: BigNumber | null, close: BigNumber | null } }>;
+
+export type PromiseCallback = (data: any) => void;
+
 export enum MarketPolicy {
     Spot,
     Margin
@@ -43,8 +49,6 @@ export type Balance = {
   available: BigNumber,
   price: BigNumber | null
 }
-
-export type PolyAsset = (AssetId & { liquidity?: BigNumber });
 
 export type Order = {
     id: BigNumber;
@@ -307,10 +311,6 @@ export type RouterPath = {
     capped: boolean
 }[];
 
-export type PriceDescriptors = Record<string, { whitelist: boolean, base: string | null, price: { open: BigNumber | null, close: BigNumber | null } }>;
-
-export type PromiseCallback = (data: any) => void;
-
 export class Cursor {
     offset: number = 0;
     count: number = 0;
@@ -334,7 +334,6 @@ export enum ExchangeField {
   OrderbookData = '__orderbook_data__',
   OrderbookMaker = '__orderbook_maker:path__',
   OrderbookTab = '__orderbook_tab__',
-  PortfolioView = '__portfolio_view__',
   PortfolioRouter = '__portfolio_router__',
   PortfolioMarket = '__portfolio_market__',
   PortfolioMockPairs = '__mock_pairs__',
@@ -343,6 +342,8 @@ export enum ExchangeField {
 }
 
 export class Exchange {
+  private static listenTarget: string[] | false | null = null;
+  private static listenSent: string | null = null;
   static prices: PriceDescriptors = { };
   static contracts: Contract[] = [];
   static descriptors: BlockchainInfo[] = [];
@@ -353,9 +354,8 @@ export class Exchange {
   static socket: WebSocket | null = null;
   static ready: boolean = false;
   static quiet: boolean = false;
+  static preloadEquity: string | null = null;
   static channelId: string | null = null;
-  private static listenTarget: string[] | false | null = null;
-  private static listenSent: string | null = null;
   static awaitables: ((active: boolean) => void)[] = [];
   static requests = {
     pending: new Map<string, { resolve: PromiseCallback } >(),
@@ -410,7 +410,7 @@ export class Exchange {
       if (Number.isFinite(tip))
         this.tip = tip;
     }
-    if (type == 'update:trade' && notification != null && notification.data != null && notification.data.secondaryBase == (this.equityAsset.token || this.equityAsset.chain)) {
+    if (type == 'update:trade' && notification != null && notification.data != null && notification.data.secondaryBase != null) {
       try {
         const asset = new AssetId(notification.data.primaryAsset.id);
         const price = new BigNumber(notification.data.price);
@@ -431,9 +431,35 @@ export class Exchange {
       this.ready = false;
       this.equityAsset = asset;
       AppStorage.set(ExchangeField.EquityAsset, this.equityAsset.chain);
+      if (typeof document != 'undefined')
+        document.cookie = `tgq=${encodeURIComponent(this.equityAsset.chain || '')}; Path=/; Max-Age=31536000; SameSite=Lax${typeof location != 'undefined' && location.protocol == 'https:' ? '; Secure' : ''}`;
       return true;
     }
     return false;
+  }
+  static preload(data: any): void {
+    if (data == null || typeof data != 'object')
+      return;
+
+    try {
+      if (typeof data.equity == 'string' && data.equity.length > 0) {
+        const asset = AssetId.fromHandle(data.equity);
+        if (asset.chain && !asset.token && !asset.checksum && Currencies.find(x => x[0] == asset.chain)) {
+          this.equityAsset = asset;
+          this.preloadEquity = asset.chain;
+        }
+      }
+      if (data.prices != null && typeof data.prices == 'object')
+        this.prices = data.prices;
+      if (Array.isArray(data.contracts))
+        this.contracts = data.contracts.map((x: any) => this.toContract(x));
+      if (Array.isArray(data.descriptors))
+        this.descriptors = (data.descriptors as BlockchainInfo[]).sort((a, b) => UiUtil.toAssetSymbol(a).localeCompare(UiUtil.toAssetSymbol(b)));
+      if (data.tip != null && Number.isFinite(Number(data.tip)))
+        this.tip = Number(data.tip);
+      if (data.rate != null)
+        this.equityRate = BigNumber.isBigNumber(data.rate) ? data.rate : new BigNumber(data.rate);
+    } catch { }
   }
   static setOrderbook(orderbook: string): void {
     const target = this.fromOrderbookQuery(orderbook);
@@ -446,6 +472,19 @@ export class Exchange {
   }
   static getEquityAssets(): string[][] {
     return Currencies;
+  }
+  static closeSocket(): void {
+    const socket = this.socket;
+    this.socket = null;
+    this.ready = false;
+    this.listenSent = null;
+    this.requests.pending.forEach((response) => response.resolve(new Error('connection reset')));
+    this.requests.pending.clear();
+    if (socket != null) {
+      socket.onmessage = null;
+      socket.onclose = null;
+      socket.close();
+    }
   }
   static connectSocket(listenAccounts?: boolean): Promise<boolean> {
     if (listenAccounts === false && this.listenTarget == null)
@@ -542,7 +581,12 @@ export class Exchange {
         this.setEquityAsset(AssetId.fromHandle(equityAsset));
       }
 
-      try {
+      if (this.preloadEquity != null && this.preloadEquity === this.equityAsset.chain) {
+        this.preloadEquity = null;
+        this.ready = true;
+        this.orderbook = AppStorage.get(ExchangeField.Orderbook);
+        this.dispatchEvent('exchange:ready', { data: { } });
+      } else try {
         const result = await this.fetch('no-cache-internal', 'GET', 'assets', { base: this.equityAsset.chain || undefined });
         if (result != null) {
           const tip = Number(result.tip);
@@ -1104,3 +1148,7 @@ export class Exchange {
     return result;
   }
 }
+
+const ssrExchange = AppData.ssr?.exchange;
+if (ssrExchange != null)
+  Exchange.preload(ssrExchange);

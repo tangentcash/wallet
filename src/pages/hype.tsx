@@ -11,7 +11,6 @@ import Icon from "../components/icon";
 import AssetSelector from "../components/exchange/selector";
 import License from "../components/license";
 import Mainnet from './../configs/mainnet.json';
-import './hype.css';
 
 type Metrics = { accounts: string, actions: string, quantity: string, volume: string };
 type MarketRow = { icon: string, quoteIcon: string, label: string, price: string, change: number, volume: BigNumber, liquidity: BigNumber };
@@ -101,7 +100,7 @@ function BookingWidget(props: { prices: Record<string, number> | null }) {
         </AssetSelector>
         <input className="bk-amount" aria-label="Amount" type="text" inputMode="decimal" placeholder="0.0" value={amount} onChange={(event) => setAmount(event.target.value.replace(/[^0-9.]/g, ''))}></input>
       </div>
-      <div className="bk-flip-holder">
+      <div style={{ display: 'flex', justifyContent: 'center', margin: '-11px 0', position: 'relative', zIndex: '2' }}>
         <button className="bk-flip" aria-label="Flip direction" onClick={() => { const next = payAsset; setPayAsset(receiveAsset); setReceiveAsset(next); }}><Icon path={mdiArrowLeftRight} size={0.95}></Icon></button>
       </div>
       <div className="bk-row">
@@ -113,7 +112,7 @@ function BookingWidget(props: { prices: Record<string, number> | null }) {
       <div className="bk-rate"><span>Indicative rate</span><b>{ values != null && payAsset != null && receiveAsset != null ? `1 ${assetLabel(payAsset)} ≈ ${toNiceRate(new BigNumber(values.rate))} ${assetLabel(receiveAsset)}` : '·' }</b></div>
       <div className="bk-exclude">Market price only, P2P network gas fees are not included</div>
       <button className="sg-btn bk-btn" disabled={payAsset == null || receiveAsset == null} onClick={bookSwap}>Swap now <Icon path={mdiChevronRight} size={0.9}></Icon></button>
-      <div className="bk-note">Non-custodial. Opens in your wallet.</div>
+      <div style={{ marginTop: '14px', textAlign: 'center', fontSize: '12.5px', color: 'var(--sg-soft)' }}>Non-custodial. Opens in your wallet.</div>
     </div>
   );
 }
@@ -233,7 +232,7 @@ export default function HypePage() {
       <header className="aw-topbar">
         <div className="aw-bar-inner">
           <a className="aw-bar-brand" href="#"><img src="/cryptocurrency/tan.svg" alt=""></img>Tangent Cash</a>
-          <div className="aw-bar-links">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'clamp(12px, 2.4vw, 26px)' }}>
             <a className="aw-bar-link" href="https://tangent.cash/docs" target="_blank" rel="noopener noreferrer">Docs</a>
             <Link className="aw-bar-link" to="/legal">Legal</Link>
             <Link className="aw-bar-link" to="/explorer">Explorer</Link>
@@ -270,7 +269,7 @@ export default function HypePage() {
             </div>
             <p className="sg-sub" data-reveal>The crowd sets the price. Market, limit, stop, trailing. Zero fees, fills settled on-chain.</p>
           </div>
-          <div className="mk-card" data-reveal>
+          <div style={{ background: 'var(--sg-surface)', borderRadius: '30px', padding: 'clamp(10px, 1.6vw, 18px) clamp(18px, 2.6vw, 32px)' }} data-reveal>
             {
               pairs == null ? [0, 1, 2, 3, 4].map((index) =>
                 <div className={'mk-row' + (index == 0 ? ' feature' : '')} key={index}>
@@ -314,7 +313,7 @@ export default function HypePage() {
             </div>
             <div className="en-stack" data-reveal>
               <div className="en-ghost"></div>
-              <div className="en-card">
+              <div style={{ position: 'relative', background: '#141a0c', color: '#edf7d4', borderRadius: '28px', padding: 'clamp(26px, 3.2vw, 38px)', transform: 'rotate(-1deg)' }}>
                 <div className="en-card-head"><b>BTC / USDT pool</b><span>live</span></div>
                 <div className="en-row"><span>Your share of the pool</span><b>12.4%</b></div>
                 <div className="en-row"><span>Fees earned, 24 h</span><b className="up">+ $18.40</b></div>
@@ -333,7 +332,7 @@ export default function HypePage() {
           <div className="py-grid">
             <div className="py-visual" data-reveal>
               <div className="py-chat">
-                <div className="chat">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                   <div className="chat-bubble out">Sending now, no fees. <span className="mono">tc1x9f…4kcq</span></div>
                   <div className="chat-bubble out">Payment batch of 40, one transaction.</div>
                   <div className="chat-bubble in">Got it in 12 seconds!</div>
@@ -345,7 +344,7 @@ export default function HypePage() {
               <div className="sg-kicker" data-reveal><span className="sg-kicker-num">03</span>Payments</div>
               <h2 className="sg-h2" data-reveal>Money moves at<br></br><span className="sg-accent">texting speed.</span></h2>
               <p className="sg-sub" data-reveal>Any chain. About twelve seconds. Receiving is free.</p>
-              <div className="sg-list" data-reveal>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '18px' }} data-reveal>
                 <div className="sg-mini"><Icon path={mdiCheck} size={1}></Icon>Receive from any chain<b>free</b></div>
                 <div className="sg-mini"><Icon path={mdiLightningBoltOutline} size={1}></Icon>Settlement time<b>~12s</b></div>
               </div>
@@ -427,7 +426,7 @@ export default function HypePage() {
               <div className="aw-stat"><b>{ metrics.volume }</b><span>moving every day</span></div>
             </div>
           }
-          <div className="nl-strip" data-reveal>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '10px', marginTop: 'clamp(44px, 5.5vw, 68px)' }} data-reveal>
             <span className="nl-chip feat">{ blockchains.length } networks · one balance</span>
             {
               blockchains.map((chain) =>

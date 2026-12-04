@@ -779,7 +779,7 @@ export function PerformerButton(props: { name: string, title: string, descriptio
                         {
                           group.items.map(({ item, index }) =>
                             <div className={'plan-item' + (item.recent ? ' recent' : '')} key={item.batch + ':' + index}>
-                              <span className="plan-n">{ index + 1 }</span>
+                              <span style={{ flex: 'none', width: '18px', textAlign: 'center', font: '700 11.5px var(--mono)', color: 'var(--text-3)' }}>{ index + 1 }</span>
                               <span className="plan-ico"><Icon path={item.result.icon} size={0.95}></Icon></span>
                               <span className="plan-text">{ item.result.text }</span>
                             </div>)

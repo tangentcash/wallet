@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, type ComponentProps, type ComponentType, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { AssetId, ByteUtil, Chain, Hashing, Seckey, Signing, Uint256 } from 'tangentsdk/algorithm';
 import { Stream, Viewable } from 'tangentsdk/serialization';
@@ -11,8 +11,10 @@ import { AlertBox, AlertType } from '../../components/alert';
 import { Booking, BridgeQuote, SwapPreview, SwapLeg, SendQuota, Exchange } from '../../core/exchange';
 import { BigStorage } from '../../core/storage';
 import { useEffectAsync } from '../../core/react';
+import { AppData } from "../../core/app";
 import { toFancyMoney } from '../../core/utils';
 import { addressToMemo, type WcAsset, type WcContext } from '../../components/wc/types';
+import type WcAdapterComponent from '../../components/wc/adapter';
 import { AssetImage } from '../../components/asset-image';
 import { Whitelist } from 'tangentsdk/whitelist';
 import BigNumber from 'bignumber.js';
@@ -20,9 +22,8 @@ import QRCode from 'react-qr-code';
 import AssetSelector from '../../components/exchange/selector';
 import Icon from '../../components/icon';
 import InfiniteScroll from 'react-infinite-scroll-component';
-import './swaps.css';
 
-const WcAdapter = lazy(() => import('../../components/wc/adapter'));
+const WcAdapter: ComponentType<ComponentProps<typeof WcAdapterComponent>> = (import.meta as any).env.SSR ? () => null : lazy(() => import('../../components/wc/adapter'));
 const STEPPER_NODES = ['Booked', 'Paid', 'Executed'];
 const HISTORY_PAGE_SIZE = 32;
 const HISTORY_PULSE = ['awaiting_deposit', 'finalizing_deposit', 'awaiting_execution', 'awaiting_withdrawal', 'finalizing_withdrawal', 'failing_withdrawal'];
@@ -389,36 +390,52 @@ function SwapHistory() {
   const navigate = useNavigate();
   const equity = useEquity();
   const [mode, setMode] = useState<'all' | 'mine'>('all');
-  const [rows, setRows] = useState<Booking[]>([]);
-  const [more, setMore] = useState(true);
-  const page = useRef(0);
+  const seededHistory = useRef<Booking[] | null>((AppData.ssr?.history as Booking[] | undefined) ?? null);
+  const [rows, setRows] = useState<Booking[]>(seededHistory.current ?? []);
+  const [more, setMore] = useState(seededHistory.current != null && seededHistory.current.length >= HISTORY_PAGE_SIZE);
+  const [loaded, setLoaded] = useState(seededHistory.current != null);
+  const page = useRef(seededHistory.current != null ? 1 : 0);
   const busy = useRef(false);
+  const findRun = useRef(0);
   const myKeys = useRef<string[] | null>(null);
   const [tip, setTip] = useState<number | null>(Exchange.tip);
   const find = useCallback(async () => {
     if (busy.current)
       return;
 
+    const run = ++findRun.current;
     busy.current = true;
     try {
       const keys = myKeys.current != null ? myKeys.current : (myKeys.current = await AmsKeyring.publicKeys());
       const next = await Exchange.swapsHistory(page.current, mode == 'mine' ? keys : undefined, mode == 'all' ? ['finalized'] : undefined);
-      if (next.length < HISTORY_PAGE_SIZE)
-        setMore(false);
+      if (run != findRun.current)
+        return;
+      setMore(next.length >= HISTORY_PAGE_SIZE);
+      setLoaded(true);
 
       if (next.length > 0) {
         page.current += 1;
         setRows((list) => [...list, ...next]);
       }
     } finally {
-      busy.current = false;
+      if (run == findRun.current)
+        busy.current = false;
     }
-
-    busy.current = false;
   }, [mode]);
   useEffectAsync(async () => {
+    const seeded = mode == 'all' ? seededHistory.current : null;
+    if (seeded != null) {
+      seededHistory.current = null;
+      page.current = 1;
+      setMore(seeded.length >= HISTORY_PAGE_SIZE);
+      setRows(seeded);
+      return;
+    }
+    findRun.current += 1;
+    busy.current = false;
     page.current = 0;
     setMore(true);
+    setLoaded(false);
     setRows([]);
     await find();
   }, [mode]);
@@ -456,11 +473,11 @@ function SwapHistory() {
     const minutes = Math.floor((blocksLeft * Chain.policy.BLOCK_TIME / 1000) / 60);
     return (minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`) + ' left';
   };
-  return <div className="ams-hist">
+  return <div className="ams-hist fx-in">
     <div className="ams-hist-head"><Icon path={mdiHistory} size={0.8}></Icon>{mode == 'mine' ? 'My swaps' : 'Recent swaps'}<span className="ams-hist-switch"><button className={'ams-hist-seg' + (mode == 'all' ? ' on' : '')} onClick={() => setMode('all')}>All</button><button className={'ams-hist-seg' + (mode == 'mine' ? ' on' : '')} onClick={() => setMode('mine')}>Mine</button></span></div>
     <InfiniteScroll dataLength={rows.length} hasMore={more} next={find} loader={<div className="dim tiny" style={{ padding: '10px 14px' }}>loading more…</div>}>
-      {rows.length < 1 ? <div className="ams-hist-empty">{mode == 'mine' ? 'No swaps found for this wallet yet' : 'No completed swaps on this DEX yet'}</div> : null}
-      <div className="ams-hist-list">
+      {loaded && rows.length < 1 ? <div className="ams-hist-empty fx-in">{mode == 'mine' ? 'No swaps found for this wallet yet' : 'No completed swaps on this DEX yet'}</div> : null}
+      <div style={{ display: 'flex', flexDirection: 'column', overflowX: 'clip' }}>
         {rows.map((row) => {
           const tone = STATUS_STEPS[row.status]?.tone ?? 'muted';
           const label = STATUS_STEPS[row.status]?.label ?? row.status;
@@ -468,14 +485,14 @@ function SwapHistory() {
           const pay = assetIdOf(row.asset);
           const out = row.outAsset != null ? assetIdOf(row.outAsset) : null;
           const fiat = fiatValue(equity, pay, row.amount);
-          return <div className="card ams-hist-row" key={row.id} onClick={() => navigate(`/swaps/${bookingQuery(pay, row.amount)}`)}>
+          return <div className="card ams-hist-row fx-in" key={row.id} onClick={() => navigate(`/swaps/${bookingQuery(pay, row.amount)}`)}>
             <div className="ams-hist-icons">
               <AssetImage asset={new AssetId(pay)} size="2" style={{ width: 40, height: 40 }}></AssetImage>
               {out != null ? <span className="ams-hist-badge"><AssetImage asset={new AssetId(out)} size="1" style={{ width: 18, height: 18 }}></AssetImage></span> : null}
             </div>
             <div className="ams-hist-text">
               <div className="ams-hist-main">{toFancyMoney(null, row.amount)} {symbolOf(pay)}{out != null ? <><Icon path={mdiArrowRight} size={0.7}></Icon>{toFancyMoney(null, row.outAmount ?? '0')} {symbolOf(out)}</> : null}</div>
-              <div className="ams-hist-sub">{leftOf(row)}{fiat != null ? <span> · {fiat}</span> : null}</div>
+              <div style={{ marginTop: '1px', fontSize: '10.5px', color: 'var(--text-3)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{leftOf(row)}{fiat != null ? <span> · {fiat}</span> : null}</div>
             </div>
             <span className={'ams-chip ams-chip-' + tone}>{pulse ? <span className="ams-chip-dot pulse"></span> : null}{label}</span>
           </div>;
@@ -487,7 +504,7 @@ function SwapHistory() {
 function NewSwap() {
   const navigate = useNavigate();
   const equity = useEquity();
-  const [contract, setContract] = useState<{ account: string } | null>(null);
+  const [contract, setContract] = useState<{ account: string } | null>(Exchange.amsContract());
   const [search] = useSearchParams();
   const prefill = useMemo((): { pay: AssetId | null, recv: AssetId | null, amount: string } => {
     const asset = (key: string): AssetId | null => {
@@ -632,13 +649,11 @@ function NewSwap() {
     if (changed)
       setQuote({ ...quote, feeLegs: next });
   }, [receiveAsset, bridge?.hash, quote?.received, slippage]);
-  if (contract == null)
-    return <div className="ams-empty">
+  return <>
+    {contract == null ? (Exchange.ready ? <div className="ams-empty fx-in">
       <div className="ams-empty-title">No AMS contract registered</div>
       <div className="ams-empty-body">The exchange has not published an atomic swap contract.</div>
-    </div>;
-  
-  return <div className="ams-new"><div className="card">
+    </div> : null) : <div className="ams-new fx-in"><div className="card">
     <div className="ams-head ams-new-head">
       <div className="ams-title">Cross-chain DEX</div>
       <SlippageGear slippage={slippage} setSlippage={setSlippage} error={slippageOk ? null : /^\d*\.?\d+$/.test(slippage) ? 'max slippage is 50% - higher trades far below market' : 'set a slippage value, e.g. 0.50'} />
@@ -652,7 +667,7 @@ function NewSwap() {
           <button className="token-select">{payAsset != null ? <><AssetImage asset={payAsset} size="2" iconSize="22px"></AssetImage> {payAsset.token || payAsset.chain || 'token'}</> : 'Select'}</button>
         </AssetSelector>
       </div>
-      {payAsset != null && fiatValue(equity, payAsset.id, amountIn.length > 0 ? amountIn : '0') != null ? <div className="ams-new-fiat">{fiatValue(equity, payAsset.id, amountIn.length > 0 ? amountIn : '0')}</div> : null}
+      {payAsset != null && fiatValue(equity, payAsset.id, amountIn.length > 0 ? amountIn : '0') != null ? <div className="ams-new-fiat fx-in">{fiatValue(equity, payAsset.id, amountIn.length > 0 ? amountIn : '0')}</div> : null}
     </div>
     <div className="ams-new-flip"><button onClick={() => { setPayAsset(receiveAsset); setReceiveAsset(payAsset); setAmountIn(''); }} title="Flip direction"><Icon path={mdiSwapVertical} size={0.8}></Icon></button></div>
     <div>
@@ -666,28 +681,29 @@ function NewSwap() {
           <button className="token-select">{receiveAsset != null ? <><AssetImage asset={receiveAsset} size="2" iconSize="22px"></AssetImage> {receiveAsset.token || receiveAsset.chain || 'token'}</> : 'Select'}</button>
         </AssetSelector>
       </div>
-      {receiveAsset != null && fiatValue(equity, receiveAsset.id, netReceived ?? '0') != null ? <div className="ams-new-fiat">{fiatValue(equity, receiveAsset.id, netReceived ?? '0')}</div> : null}
+      {receiveAsset != null && fiatValue(equity, receiveAsset.id, netReceived ?? '0') != null ? <div className="ams-new-fiat fx-in">{fiatValue(equity, receiveAsset.id, netReceived ?? '0')}</div> : null}
     </div>
     <div className="ams-inner">
       <input className="ams-input mono" value={routing} placeholder={receiverPlaceholder(destinationChain)}
         onChange={(event) => setRouting(event.target.value.trim())} />
-      {addressError != null ? <div className="ams-error">{addressError}</div> : null}
+      {addressError != null ? <div className="ams-error fx-in">{addressError}</div> : null}
     </div>
-    {sameAsset ? <div className="ams-error">choose two different assets</div> : null}
-    {quote?.error != null ? <div className="ams-error">{quote.error}</div> : null}
-    {feeError != null ? <div className="ams-error">{feeError}</div> : null}
-    {error != null ? <div className="ams-error">{error}</div> : null}
+    {sameAsset ? <div className="ams-error fx-in">choose two different assets</div> : null}
+    {quote?.error != null ? <div className="ams-error fx-in">{quote.error}</div> : null}
+    {feeError != null ? <div className="ams-error fx-in">{feeError}</div> : null}
+    {error != null ? <div className="ams-error fx-in">{error}</div> : null}
     <Button className="btn-brand btn-cta btn-block" color="jade" style={{ marginTop: 12 }} disabled={!ready} loading={quoting || booking} onClick={submit}>
       { booking ? 'Booking…' : payAsset != null && receiveAsset != null ? `Swap ${payAsset.token || payAsset.chain} to ${receiveAsset.token || receiveAsset.chain}` : 'Swap tokens' }
     </Button>
-    {quote?.received != null && new BigNumber(amountIn || '0').gt(0) && payAsset != null && receiveAsset != null ? <div className="ams-fee-line" style={{ marginTop: 12 }}>1 {payAsset.token || payAsset.chain} ≈ {toFancyMoney(null, new BigNumber(quote.received).div(amountIn))} {receiveAsset.token || receiveAsset.chain}{bridge != null ? <span className="dim tiny"> · {toFancyMoney(null, bridge.feeRate)} {baseSymbol} gas fee{fiatValue(equity, baseAsset, bridge.feeRate) != null ? ` (${fiatValue(equity, baseAsset, bridge.feeRate)})` : ''}</span> : null}</div> : null}
+    {quote?.received != null && new BigNumber(amountIn || '0').gt(0) && payAsset != null && receiveAsset != null ? <div className="ams-fee-line fx-in" style={{ marginTop: 12 }}>1 {payAsset.token || payAsset.chain} ≈ {toFancyMoney(null, new BigNumber(quote.received).div(amountIn))} {receiveAsset.token || receiveAsset.chain}{bridge != null ? <span className="dim tiny"> · {toFancyMoney(null, bridge.feeRate)} {baseSymbol} gas fee{fiatValue(equity, baseAsset, bridge.feeRate) != null ? ` (${fiatValue(equity, baseAsset, bridge.feeRate)})` : ''}</span> : null}</div> : null}
   </div>
-    {quote?.capped === true && new BigNumber(amountIn || '0').gt(0) ? <div className="callout err" style={{ width: '100%', marginTop: 16, marginBottom: 16 }}>
+    {quote?.capped === true && new BigNumber(amountIn || '0').gt(0) ? <div className="callout err fx-in" style={{ width: '100%', marginTop: 16, marginBottom: 16 }}>
       <Icon path={mdiAlertCircleOutline} size={1}></Icon>
       <span><b>Cannot route the full amount.</b> Only part of it is fillable within the slippage limit and available liquidity — atomic swaps are all-or-none and will not execute. Lower the amount or raise max slippage.</span>
     </div> : null}
+  </div>}
     <SwapHistory />
-  </div>;
+  </>;
 }
 function TechQr({ seed }: { seed: string }) {
   const grid = useMemo(() => {
@@ -804,7 +820,7 @@ function DepositCard({ booking, contract, status }: { booking: Booking, contract
 
   const payField = (label: string, value: string, message: string, copyable: boolean) => {
     const body = <>
-      <div className="ams-pay-field-label">{label}</div>
+      <div style={{ font: '700 10px var(--sans)', letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--text-3)' }}>{label}</div>
       <div className="ams-pay-field-row">
         <span className="ams-pay-field-value mono">{UiUtil.toAddress(value)}</span>
         {copyable ? <Icon path={mdiContentCopy} size={0.9}></Icon> : null}
@@ -840,7 +856,7 @@ function DepositCard({ booking, contract, status }: { booking: Booking, contract
     <div className="ams-pay-grid">
       {paySquare}
       <div className="ams-pay-main">
-        <div className="ams-pay-overline">{fallbackable ? <Select.Root value={fb ? 'contract' : String(selectedIndex)} onValueChange={(value) => { if (value == 'contract') { setFallback(true); } else { setFallback(false); setAddressIndex(Number(value)); } }}>
+        <div style={{ font: '800 10px var(--sans)', letterSpacing: '.11em', textTransform: 'uppercase', color: 'var(--text-3)' }}>{fallbackable ? <Select.Root value={fb ? 'contract' : String(selectedIndex)} onValueChange={(value) => { if (value == 'contract') { setFallback(true); } else { setFallback(false); setAddressIndex(Number(value)); } }}>
           <Select.Trigger className="ams-pay-overline-select" aria-label="Payment option">{fb ? contractLabel : variantLabels[selectedIndex]}</Select.Trigger>
           <Select.Content position="popper" side="bottom">
             <Select.Group>
@@ -855,7 +871,7 @@ function DepositCard({ booking, contract, status }: { booking: Booking, contract
         {!fb && destination.mode == 'manual' ? payField('Memo · required', destination.memo, 'memo', true) : null}
       </div>
     </div>
-    <div className="ams-pay-status">{bottomLine}</div>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', flexWrap: 'wrap' }}>{bottomLine}</div>
     {destination.mode == 'wc' && !fb ? <Suspense fallback={<></>}>
       <WcAdapter
         ref={adapter}
@@ -1272,11 +1288,11 @@ function Authorize({ booking, context, sequencer, onDone, onOut, onError }: {
     <Button className={'btn-cta btn-block ' + (preview?.successful === false ? 'btn-simfail' : 'btn-brand')} color={preview?.successful === false ? 'red' : 'jade'} disabled={!canConfirm} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} onClick={sign}>
       {confirmLabel()}
     </Button>
-    {noQuotaNotice ? <div className="callout warn" style={{ width: '100%', marginTop: 12 }}>
+    {noQuotaNotice ? <div className="callout warn fx-in" style={{ width: '100%', marginTop: 12 }}>
       <Icon path={mdiAlertCircleOutline} size={1}></Icon>
       <span><b>No send fee quote available.</b> The swap will pay the bridge default fee rate{bridgeFeeShown != null && !bridgeFeeShown.isNaN() && bridgeFeeShown.gt(0) ? <> of <span className="mono">~{toFancyMoney(null, bridgeFeeShown)} {feeNativeSymbol}</span>{feeUsd != null && !feeUsd.isNaN() ? <> (USD {toFancyMoney(null, feeUsd)})</> : null}</> : null} instead of a discounted quote and will <b>not</b> confirm automatically. Confirm manually to proceed anyway.</span>
     </div> : null}
-    {rate != null && !reclaim ? <div className="ams-fee-line">1 {symbolOf(assetIdOf(booking.asset))} ≈ {toFancyMoney(null, rate)} {outLabel}{feeNative != null && !feeNative.isNaN() && feeNative.gt(0) ? <span className="dim tiny"> · {toFancyMoney(null, feeNative)} {feeNativeSymbol} gas fee{feeUsd != null && !feeUsd.isNaN() ? ` (USD ${toFancyMoney(null, feeUsd)})` : ''}</span> : null}</div> : null}
+    {rate != null && !reclaim ? <div className="ams-fee-line fx-in">1 {symbolOf(assetIdOf(booking.asset))} ≈ {toFancyMoney(null, rate)} {outLabel}{feeNative != null && !feeNative.isNaN() && feeNative.gt(0) ? <span className="dim tiny"> · {toFancyMoney(null, feeNative)} {feeNativeSymbol} gas fee{feeUsd != null && !feeUsd.isNaN() ? ` (USD ${toFancyMoney(null, feeUsd)})` : ''}</span> : null}</div> : null}
   </div>;
 }
 function Respend({ booking, context, sequencer, onDone, onError }: {
@@ -1293,7 +1309,6 @@ function Respend({ booking, context, sequencer, onDone, onError }: {
     if (booking.outAsset == null)
       return;
 
-    // respend falls back to the booking's original fee rate on failure; a fresh quota is only a discount opportunity
     setSendQuota((await fetchSendQuota(String(booking.outAsset), booking.amount)).quota);
   }, [booking.outAsset]);
   const outChain = useMemo((): string | null => {
@@ -1346,7 +1361,7 @@ function Respend({ booking, context, sequencer, onDone, onError }: {
   };
 
   return <div className="ams-inner ams-respend">
-    <div className="ams-respend-head">Transaction failed</div>
+    <div style={{ fontSize: '15px', fontWeight: '800', color: 'var(--red-11)', alignSelf: 'stretch', textAlign: 'center' }}>Transaction failed</div>
     <input className="ams-input mono" value={routing} placeholder={receiverPlaceholder(outChain)} onChange={(event) => setRouting(event.target.value.trim())} />
     <div className="dim tiny">You may correct the destination — the respend signature covers the new address.</div>
     <Button className="btn-brand btn-cta btn-block" color="jade" disabled={context == null || submitting || addressError != null || booking.broadcastHash == null} onClick={retry}>{retryLabel()}</Button>
@@ -1391,18 +1406,6 @@ function AmsNav() {
 export default function SwapsPage() {
   const params = useParams();
   const equity = useEquity();
-  const [booking, setBooking] = useState<Booking | null>(null);
-  const [context, setContext] = useState<SigningContext | null>(null);
-  const [sequencer, setSequencer] = useState<string | null>(null);
-  const [tipBlock, setTipBlock] = useState<number | null>(Exchange.tip);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  const [stale, setStale] = useState(false);
-  const [viewStep, setViewStep] = useState<number | null>(null);
-  const [execOut, setExecOut] = useState<string | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const contract = useRef<string | null>(null);
-  const loadRun = useRef(0);
   const target = useMemo((): { asset: string, amount: string } | null => {
     if (params.booking == null || params.booking.length < 1)
       return null;
@@ -1416,6 +1419,20 @@ export default function SwapsPage() {
     } catch { }
     return null;
   }, [params.booking]);
+  const ssrBooking = target != null && (AppData.ssr as { booking?: Booking | null } | null)?.booking != null ? (AppData.ssr as { booking: Booking }).booking : null;
+  const seededRun = useRef<boolean>(ssrBooking != null);
+  const [booking, setBooking] = useState<Booking | null>(ssrBooking);
+  const [context, setContext] = useState<SigningContext | null>(null);
+  const [sequencer, setSequencer] = useState<string | null>(null);
+  const [tipBlock, setTipBlock] = useState<number | null>(Exchange.tip);
+  const [loading, setLoading] = useState<boolean>(ssrBooking == null);
+  const [error, setError] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
+  const [viewStep, setViewStep] = useState<number | null>(null);
+  const [execOut, setExecOut] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const contract = useRef<string | null>(null);
+  const loadRun = useRef(0);
   const swapId = useMemo(() => booking != null ? `AMS-${booking.id}-${bookingQuery(assetIdOf(booking.asset), booking.amount).replace(/^0x/, '')}` : '', [booking]);
   const outSymbol = useMemo((): string => {
     if (execOut != null)
@@ -1509,12 +1526,16 @@ export default function SwapsPage() {
   }, [booking, asset]);
   useEffect(() => {
     setViewStep(null);
+    if (seededRun.current)
+      return;
     setLoading(true);
   }, [asset, amount]);
   useEffectAsync(async () => {
     if (asset.length < 1 || amount.length < 1)
       return;
 
+    const useSeed = seededRun.current && ssrBooking != null;
+    seededRun.current = false;
     const run = ++loadRun.current;
 
     try {
@@ -1531,7 +1552,7 @@ export default function SwapsPage() {
         Exchange.listenAccounts([info.account]);
       }
 
-      const found = await Exchange.swapsBooking(asset, amount);
+      const found = useSeed ? ssrBooking : await Exchange.swapsBooking(asset, amount);
       if (run != loadRun.current)
         return;
 
@@ -1581,7 +1602,7 @@ export default function SwapsPage() {
     return <div className="ams-app"><AmsNav /><NewSwap /></div>;
   } else if (target == null) {
     return <div className="ams-app"><AmsNav />
-      <div className="ams-empty">
+      <div className="ams-empty fx-in">
         <div className="ams-empty-title">Malformed swap link</div>
         <div className="ams-empty-body">This swap link does not encode a valid booking (asset and amount).</div>
       </div>
@@ -1590,11 +1611,11 @@ export default function SwapsPage() {
     return <div className="ams-app"><AmsNav /><div className="card dim">loading booking…</div></div>;
   } else if (booking === null) {
     return <div className="ams-app"><AmsNav />{stale
-      ? <div className="ams-empty">
+      ? <div className="ams-empty fx-in">
         <div className="ams-empty-title">Booking not found</div>
         <div className="ams-empty-body">No swap booking exists for {amount} {symbolOf(asset)}{error != null ? ` (${error})` : ''}.</div>
       </div>
-      : <div className="card ams-waiting">
+      : <div className="card ams-waiting fx-in">
         <div className="hero-num">{amount} <span className="dim">{symbolOf(asset)}</span></div>
         {fiatValue(equity, asset, amount) != null ? <div className="tiny dim">{fiatValue(equity, asset, amount)}</div> : null}
         <div className="dim">Booking submitted — waiting for on-chain confirmation…</div>
@@ -1613,9 +1634,9 @@ export default function SwapsPage() {
     ? <span className="copyable" title={booking.proofTransactionId} onClick={() => { navigator.clipboard.writeText(booking.proofTransactionId ?? ''); AlertBox.open(AlertType.Info, 'Proof id copied!') }}>{UiUtil.toAddress(booking.proofTransactionId)}</span>
     : <span className="dim mono">—</span>;
   const copySwapId = () => { navigator.clipboard.writeText(swapId); AlertBox.open(AlertType.Info, 'Swap id copied!'); };
-  return <div className="ams-app"><AmsNav /><div className="ams-booking">
+  return <div className="ams-app"><AmsNav /><div className="ams-booking fx-in">
     <div className="card">
-      <div className="ams-head">
+      <div style={{ textAlign: 'center' }}>
         <div className="ams-title"><span className="dim">Swapping</span> {toFancyMoney(null, booking.amount)} <span className="dim">{symbolOf(asset)}</span></div>
         {status != 'finalized' && status != 'expired' ? <>
           <div className="ams-expiry-pill">
@@ -1646,52 +1667,52 @@ export default function SwapsPage() {
         })}
       </div>
       {viewing == 1 ? (currentStep > 1
-        ? <div className="ams-hero">
+        ? <div className="ams-hero fx-in">
           <span className="tx-ico in" style={{ width: 52, height: 52, margin: '0 auto 12px' }}><Icon path={mdiCheck} size={1.5}></Icon></span>
           <div className="hero-num" style={{ fontSize: 32, color: 'var(--up)', whiteSpace: 'nowrap' }}>+{toFancyMoney(null, booking.amount)} <span style={{ fontSize: '0.5em', color: 'var(--text-2)' }}>{symbolOf(asset)}</span></div>
           <div className="tiny dim" style={{ marginTop: 6 }}>payment received{fiatValue(equity, asset, booking.amount) != null ? ` · ${fiatValue(equity, asset, booking.amount)}` : ''}</div>
           <div className="ams-hero-hash">{hashRef(booking.depositHash)}</div>
         </div>
         : <DepositCard booking={booking} contract={contract.current ?? ''} status={status} />) : null}
-      {viewing == 2 && currentStep < 2 ? <div className="ams-hero ams-stage ams-stage-wait">
+      {viewing == 2 && currentStep < 2 ? <div className="ams-hero ams-stage ams-stage-wait fx-in">
         <span className="ams-stage-ico"><Icon path={mdiLockOutline} size={1.4}></Icon></span>
         <div className="ams-stage-title">Authorize execution</div>
         <div className="ams-stage-rows"><div className="dim tiny">unlocks when your payment confirms</div></div>
       </div> : null}
       {status == 'awaiting_execution' && viewing == 2 ? <Authorize booking={booking} context={context} sequencer={sequencer} onDone={refresh} onOut={setExecOut} onError={setAuthError} /> : null}
-      {viewing == 2 && currentStep > 2 ? <div className="ams-hero">
+      {viewing == 2 && currentStep > 2 ? <div className="ams-hero fx-in">
         <span className="tx-ico in" style={{ width: 52, height: 52, margin: '0 auto 12px' }}><Icon path={mdiCheckDecagram} size={1.5}></Icon></span>
         <div className="hero-num" style={{ fontSize: 32, color: 'var(--up)', whiteSpace: 'nowrap' }}>{booking.outAmount != null ? `+${toFancyMoney(null, booking.outAmount)}` : '—'} <span style={{ fontSize: '0.5em', color: 'var(--text-2)' }}>{outSymbol}</span></div>
         <div className="tiny dim" style={{ marginTop: 6 }}>swap executed{outFiat != null ? ` · ${outFiat}` : ''}</div>
         <div className="ams-hero-hash">{hashRef(booking.withdrawHash)}</div>
       </div> : null}
       {viewing == 3 ? (currentStep < 3
-        ? <div className="ams-hero ams-stage ams-stage-wait">
+        ? <div className="ams-hero ams-stage ams-stage-wait fx-in">
           <span className="ams-stage-ico"><Icon path={mdiClockOutline} size={1.4}></Icon></span>
           <div className="ams-stage-title">Finalization</div>
           <div className="ams-stage-rows"><div className="dim tiny">runs automatically after your authorization</div></div>
         </div>
         : status == 'failing_withdrawal' ? <Respend booking={booking} context={context} sequencer={sequencer} onDone={refresh} onError={setAuthError} />
           : status == 'finalized'
-            ? <div className="ams-hero ams-stage ams-stage-done">
+            ? <div className="ams-hero ams-stage ams-stage-done fx-in">
               <span className="ams-stage-ico"><Icon path={mdiCheckDecagram} size={1.4}></Icon></span>
               <div className="ams-stage-title">Swap complete</div>
               <div className="tiny dim" title={booking.routingAddress ?? undefined} style={{ marginTop: 2 }}>sent {booking.outAmount != null ? toFancyMoney(null, booking.outAmount) : '—'} {outSymbol}{outFiat != null ? ` (${outFiat})` : ''}{booking.routingAddress != null ? ` to ${booking.routingAddress.slice(0, 7)}…${booking.routingAddress.slice(-4)}` : ''}</div>
               <div className="ams-hero-hash">{extId()}{booking.attestateHash != null ? <a className="dl-open" href={'/transaction/' + booking.attestateHash} target="_blank" rel="noreferrer"><Icon path={mdiOpenInNew} size={0.6}></Icon></a> : null}</div>
             </div>
-            : status == 'awaiting_withdrawal' ? <div className="ams-hero ams-stage ams-stage-live">
+            : status == 'awaiting_withdrawal' ? <div className="ams-hero ams-stage ams-stage-live fx-in">
               <span className="ams-stage-ico"><Icon path={mdiProgressDownload} size={1.4}></Icon></span>
               <div className="ams-stage-title">Transaction in flight</div>
               <div className="tiny dim" style={{ marginTop: 2 }}>Swap executed, {booking.outAmount != null ? toFancyMoney(null, booking.outAmount) : '—'} {outSymbol}{outFiat != null ? ` (${outFiat}) payout` : ' payout'} queued.</div>
               <div className="ams-hero-hash">{hashRef(booking.withdrawHash)}</div>
             </div>
-              : <div className="ams-hero ams-stage ams-stage-live">
+              : <div className="ams-hero ams-stage ams-stage-live fx-in">
                 <span className="ams-stage-ico"><Icon path={mdiCloudUpload} size={1.4}></Icon></span>
                 <div className="ams-stage-title">Funds on their way</div>
                 <div className="tiny dim" style={{ marginTop: 2 }}>Waiting for the destination network to confirm.</div>
                 <div className="ams-hero-hash">{extId()}{booking.broadcastHash != null ? <a className="dl-open" href={'/transaction/' + booking.broadcastHash} target="_blank" rel="noreferrer"><Icon path={mdiOpenInNew} size={0.6}></Icon></a> : null}</div>
               </div>) : null}
-      {status == 'expired' ? <div className="ams-hero ams-stage ams-stage-bad">
+      {status == 'expired' ? <div className="ams-hero ams-stage ams-stage-bad fx-in">
         <span className="ams-stage-ico"><Icon path={mdiAlertCircleOutline} size={1.4}></Icon></span>
         <div className="ams-stage-title">Booking expired</div>
         <div className="ams-stage-rows">
@@ -1699,7 +1720,7 @@ export default function SwapsPage() {
           <div className="ams-swapid copyable" title="Copy swap id" onClick={copySwapId}>{swapId} <Icon path={mdiContentCopy} size={0.62}></Icon></div>
         </div>
       </div> : null}
-      {status == 'lost' ? <div className="ams-hero ams-stage ams-stage-bad">
+      {status == 'lost' ? <div className="ams-hero ams-stage ams-stage-bad fx-in">
         <span className="ams-stage-ico"><Icon path={mdiAlertCircleOutline} size={1.4}></Icon></span>
         <div className="ams-stage-title">Lost on-chain</div>
         <div className="ams-stage-rows">
@@ -1708,7 +1729,7 @@ export default function SwapsPage() {
         </div>
       </div> : null}
     </div>
-    {authError != null ? <div className="callout err" style={{ marginTop: 14 }}>
+    {authError != null ? <div className="callout err fx-in" style={{ marginTop: 14 }}>
       <Icon path={mdiAlertCircleOutline} size={1}></Icon>
       <span>{authError}</span>
     </div> : null}

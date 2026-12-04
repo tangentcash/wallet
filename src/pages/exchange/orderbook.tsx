@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { AppData } from "../../core/app";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Exchange, AccountTier, AggregatedLevel, AggregatedLog, AggregatedPair, Order, OrderCondition, OrderSide, Balance, Pool, Cursor, ExchangeField } from "../../core/exchange";
-import { useEffectAsync } from "../../core/react";
+import { useEffectAsync, useDebouncedEventTick } from "../../core/react";
 import { CrosshairMode, PriceScaleMode } from "lightweight-charts";
 import { mdiAlert, mdiArrowDownBold, mdiArrowUpBold, mdiChartTimelineVariant, mdiCheckDecagram, mdiLayersMinus, mdiLayersPlus, mdiListBoxOutline } from "@mdi/js";
 import Icon from "../../components/icon";
@@ -231,7 +231,7 @@ function ObHeroTitle(props: {
 export default function OrderbookPage() {
   const params = useParams();
   const navigate = useNavigate();
-  const mobile = document.body.clientWidth <= 800;
+  const mobile = typeof document != 'undefined' && document.body.clientWidth <= 800;
   const leftRef = useRef<HTMLDivElement>(null);
   const [search] = useSearchParams();
   const [whitelisted, setWhitelisted] = useState<boolean | null>(null);
@@ -241,17 +241,31 @@ export default function OrderbookPage() {
   const [tab, setTab] = useState<'info' | 'maker' | 'book' | 'logs'>(mobile ? 'info' : 'maker');
   const [orders, setOrders] = useState<Order[]>([]);
   const [pools, setPools] = useState<Pool[]>([]);
-  const [levels, setLevels] = useState<{ ask: AggregatedGroupedLevel[], bid: AggregatedGroupedLevel[] }>({ ask: [], bid: [] })
+  const seeded = useRef<boolean>(AppData.ssr?.pair != null);
+  const [levels, setLevels] = useState<{ ask: AggregatedGroupedLevel[], bid: AggregatedGroupedLevel[] }>(() => {
+    const seed = AppData.ssr?.levels as { ask?: (AggregatedGroupedLevel | AggregatedLevel)[], bid?: (AggregatedGroupedLevel | AggregatedLevel)[] } | null | undefined;
+    return seed != null ? {
+      ask: reduceLevels(unrollLevels(seed.ask || [], OrderSide.Sell), 0).sort((a, b) => a.price.minus(b.price).toNumber()),
+      bid: reduceLevels(unrollLevels(seed.bid || [], OrderSide.Buy), 0).sort((a, b) => b.price.minus(a.price).toNumber())
+    } : { ask: [], bid: [] };
+  });
   const [polyBalances, setPolyBalances] = useState<{ primary: Balance[], secondary: Balance[] }>({ primary: [], secondary: [] });
   const [tiers, setTiers] = useState<AccountTier | null>(null);
-  const [pair, setPair] = useState<AggregatedPair | null>(null);
-  const [reversed, setReversed] = useState<boolean>(false);
+  const [pair, setPair] = useState<AggregatedPair | null>(() => {
+    const seed = AppData.ssr?.pair as AggregatedPair | undefined;
+    return seed != null ? (AppData.ssr?.inverted === true ? invertPair(seed) : seed) : null;
+  });
+  const [reversed, setReversed] = useState<boolean>(AppData.ssr?.pair != null && AppData.ssr?.inverted === true);
   const market = Exchange.dexContract();
-  const [logs, setLogs] = useState<AggregatedLog[]>([]);
+  const [logs, setLogs] = useState<AggregatedLog[]>(() => {
+    const seed = AppData.ssr?.logs as AggregatedLog[] | undefined;
+    if (!Array.isArray(seed))
+      return [];
+    return AppData.ssr?.inverted === true ? seed.map(invertLog) : seed;
+  });
   const [moreLogs, setMoreLogs] = useState(true);
   const [_, setPolyAssets] = useState<{ primary: AssetId[], secondary: AssetId[] }>({ primary: [], secondary: [] });
   const [incomingTrades, setIncomingTrades] = useState<CustomEvent<any>[]>([]);
-  const [incomingLevels, setIncomingLevels] = useState<CustomEvent<any>[]>([]);
   const [seriesOptions, setSeriesOptions] = useState<SeriesOptions>({
     intervals: [
       [2628000, "1mo"],
@@ -416,27 +430,35 @@ export default function OrderbookPage() {
         throw false;
       
       let result: AggregatedPair | null = null;
-      Exchange.quiet = true;
-      try {
-        result = await Exchange.marketPair(orderbook.primaryAsset, orderbook.secondaryAsset, false);
-      } catch { }
-      Exchange.quiet = false;
-
       let inverted = false;
-      if (!result) {
+      const skip = seeded.current;
+      seeded.current = false;
+      if (skip && AppData.ssr?.pair != null) {
+        result = AppData.ssr.pair as AggregatedPair;
+        inverted = AppData.ssr.inverted === true;
+      } else {
+        Exchange.quiet = true;
         try {
-          result = await Exchange.marketPair(orderbook.secondaryAsset, orderbook.primaryAsset, false);
-          inverted = result != null;
+          result = await Exchange.marketPair(orderbook.primaryAsset, orderbook.secondaryAsset, false);
         } catch { }
+        Exchange.quiet = false;
+
+        if (!result) {
+          try {
+            result = await Exchange.marketPair(orderbook.secondaryAsset, orderbook.primaryAsset, false);
+            inverted = result != null;
+          } catch { }
+        }
       }
       if (!result)
         throw false;
 
       const realPair = result;
-      setReversed(inverted);
-      setPair(inverted ? invertPair(realPair) : realPair);
-      const viewPrimary = inverted ? realPair.secondaryAsset : realPair.primaryAsset;
-      const viewSecondary = inverted ? realPair.primaryAsset : realPair.secondaryAsset;
+      if (!skip) {
+        setReversed(inverted);
+        setPair(inverted ? invertPair(realPair) : realPair);
+      }
+
       const updateAccount = async () => {
         const account = AppData.getWalletAddress();
         if (!account)
@@ -460,6 +482,8 @@ export default function OrderbookPage() {
 
         try {
           const accountBalances = await balancesResult;
+          const viewPrimary = inverted ? realPair.secondaryAsset : realPair.primaryAsset;
+          const viewSecondary = inverted ? realPair.primaryAsset : realPair.secondaryAsset;
           setPolyAssets((poly) => {
             setPolyBalances({
               primary: accountBalances?.filter((v) => v.asset.id == viewPrimary.id || (v.poly && poly.primary.findIndex((i) => i.id == v.asset.id) != -1)) ?? [],
@@ -469,18 +493,19 @@ export default function OrderbookPage() {
           });
         } catch { }
       };
-      const levelsResult = Exchange.marketPairPriceLevels(realPair.id, 128);
+      const levelsResult = skip ? null : Exchange.marketPairPriceLevels(realPair.id, 128);
       const assetsResult = Exchange.marketPairAssets(realPair.id);
-      const logsResult = findLogs(true, realPair.id, inverted);
-
-      try {
-        const marketLevels = await levelsResult;
-        setLevels({
-          ask: reduceLevels(unrollLevels(marketLevels?.ask || [], OrderSide.Sell), 0).sort((a, b) => a.price.minus(b.price).toNumber()),
-          bid: reduceLevels(unrollLevels(marketLevels?.bid || [], OrderSide.Buy), 0).sort((a, b) => b.price.minus(a.price).toNumber())
-        });
-      } catch (exception: any) {
-        AlertBox.open(AlertType.Error, 'Failed to fetch orderbook: ' + (exception.message || 'unknown error'));
+      const logsResult = skip ? Promise.resolve(false) : findLogs(true, realPair.id, inverted);
+      if (levelsResult != null) {
+        try {
+          const marketLevels = await levelsResult;
+          setLevels({
+            ask: reduceLevels(unrollLevels(marketLevels?.ask || [], OrderSide.Sell), 0).sort((a, b) => a.price.minus(b.price).toNumber()),
+            bid: reduceLevels(unrollLevels(marketLevels?.bid || [], OrderSide.Buy), 0).sort((a, b) => b.price.minus(a.price).toNumber())
+          });
+        } catch (exception: any) {
+          AlertBox.open(AlertType.Error, 'Failed to fetch orderbook: ' + (exception.message || 'unknown error'));
+        }
       }
 
       try {
@@ -511,43 +536,36 @@ export default function OrderbookPage() {
       navigate('/markets');
     }
   }, [orderbook]);
-  useEffect(() => {
-    if (!incomingLevels.length)
-      return;
-
-    setIncomingLevels([]);
-    setLevels(prev => {
-      const copy = { ask: [...prev.ask], bid: [...prev.bid] };
+  const levelTick = useDebouncedEventTick('update:level', 3000, (event: any) => {
+    const data = event?.detail || null;
+    if (data == null)
+      return true;
+    if (data.pairId != null)
+      return pair != null && new BigNumber(data.pairId).eq(pair.id);
+    if (data.primaryAsset != null && data.secondaryAsset != null) {
       const realPrimary = reversed ? pair?.secondaryAsset : pair?.primaryAsset;
       const realSecondary = reversed ? pair?.primaryAsset : pair?.secondaryAsset;
-      for (let i = 0; i < incomingLevels.length; i++) {
-        const data = incomingLevels[i].detail || null;
-        const id = data && data.id != null ? parseInt(data.id) : NaN;
-        const matchesPair = data == null || (data.pairId == null && data.primaryAsset == null && data.secondaryAsset == null)
-          || (data.pairId != null && pair != null && new BigNumber(data.pairId).eq(pair.id))
-          || (realPrimary != null && realSecondary != null && data.primaryAsset?.id == realPrimary.id && data.secondaryAsset?.id == realSecondary.id);
-        if (!isNaN(id) && matchesPair && data.side != null && data.price != null && data.quantity != null) {
-          const target = data.side == OrderSide.Buy ? copy.bid : copy.ask;
-          target.forEach(l => l.ids = l.ids.filter(v => v != id));
-          target.push({
-            ids: [id],
-            price: new BigNumber(data.price),
-            quantity: new BigNumber(data.quantity),
-            curve: data.curve ? {
-              minPrice: new BigNumber(data.curve.minPrice),
-              maxPrice: new BigNumber(data.curve.maxPrice),
-              primaryValue: new BigNumber(data.curve.primaryValue),
-              secondaryValue: new BigNumber(data.curve.secondaryValue),
-              feeRate: new BigNumber(data.curve.feeRate),
-            } : undefined
-          });
-        }
-      }
-      copy.ask = reduceLevels(unrollLevels(copy.ask.filter(l => l.ids.length > 0), OrderSide.Sell), 0).sort((a, b) => a.price.minus(b.price).toNumber());
-      copy.bid = reduceLevels(unrollLevels(copy.bid.filter(l => l.ids.length > 0), OrderSide.Buy), 0).sort((a, b) => b.price.minus(a.price).toNumber());
-      return copy;
-    });
-  }, [incomingLevels, reversed, pair]);
+      return (data.primaryAsset.id == realPrimary?.id && data.secondaryAsset.id == realSecondary?.id)
+        || (data.primaryAsset.id == realSecondary?.id && data.secondaryAsset.id == realPrimary?.id);
+    }
+    return true;
+  });
+  const levelsSeq = useRef(0);
+  const levelsPairId = pair?.id.toString() || null;
+  useEffectAsync(async () => {
+    if (levelTick == 0 || levelsPairId == null)
+      return;
+    const seq = ++levelsSeq.current;
+    try {
+      const marketLevels = await Exchange.marketPairPriceLevels(levelsPairId, 128);
+      if (seq != levelsSeq.current)
+        return;
+      setLevels({
+        ask: reduceLevels(unrollLevels(marketLevels?.ask || [], OrderSide.Sell), 0).sort((a, b) => a.price.minus(b.price).toNumber()),
+        bid: reduceLevels(unrollLevels(marketLevels?.bid || [], OrderSide.Buy), 0).sort((a, b) => b.price.minus(a.price).toNumber())
+      });
+    } catch { }
+  }, [levelTick, levelsPairId]);
   useEffect(() => {
     const memorizedSeriesOptions = AppStorage.get(ExchangeField.OrderbookData);
     if (memorizedSeriesOptions != null && typeof memorizedSeriesOptions == 'object') {
@@ -562,11 +580,8 @@ export default function OrderbookPage() {
     }
 
     const updateTrades = (event: any) => setIncomingTrades(prev => ([...prev, event]));
-    const updateLevels = (event: any) => setIncomingLevels(prev => ([...prev, event]));
     window.addEventListener('update:trade', updateTrades);
-    window.addEventListener('update:level', updateLevels);
     return () => {
-      window.removeEventListener('update:level', updateLevels);
       window.removeEventListener('update:trade', updateTrades);
     };
   }, []);
@@ -712,13 +727,13 @@ export default function OrderbookPage() {
       <Box>
         {
           !showingPools && (reversed ? orders.map(invertOrder) : orders).map((item) =>
-            <Box mt="3" key={item.orderId.toString()}>
+            <Box mt="3" className="fx-in" key={item.orderId.toString()}>
               <OrderView flash={true} item={item}></OrderView>
             </Box>)
         }
         {
           showingPools && pools.map((item) =>
-            <Box mt="3" key={item.poolId.toString()}>
+            <Box mt="3" className="fx-in" key={item.poolId.toString()}>
               <PoolView flash={true} item={item}></PoolView>
             </Box>)
         }
@@ -740,7 +755,7 @@ export default function OrderbookPage() {
         {
           seriesOptions.priceScope != PriceScope.Bid &&
           [...groupedLevels.ask].reverse().map((item) =>
-            <button className="book-row ask" key={'a' + item.price.toString()} onClick={() => updatePreset(OrderSide.Sell, item.price)}>
+            <button className="book-row ask fx-in" key={'a' + item.price.toString()} onClick={() => updatePreset(OrderSide.Sell, item.price)}>
               <span className="apx">{ toFancyValue(null, item.price, false, true) }</span>
               <span className="track"><i style={{ width: Math.min(100, item.quantity.dividedBy(liquidity.ask[0].gt(0) ? liquidity.ask[0] : new BigNumber(1)).multipliedBy(100).toNumber()) + '%' }}></i></span>
               <span className="qty">{ toFancyValue(null, item.quantity, false, true) }</span>
@@ -756,7 +771,7 @@ export default function OrderbookPage() {
         {
           seriesOptions.priceScope != PriceScope.Ask &&
           groupedLevels.bid.map((item) =>
-            <button className="book-row bid" key={'b' + item.price.toString()} onClick={() => updatePreset(OrderSide.Buy, item.price)}>
+            <button className="book-row bid fx-in" key={'b' + item.price.toString()} onClick={() => updatePreset(OrderSide.Buy, item.price)}>
               <span className="bpx">{ toFancyValue(null, item.price, false, true) }</span>
               <span className="track"><i style={{ width: Math.min(100, item.quantity.dividedBy(liquidity.bid[0].gt(0) ? liquidity.bid[0] : new BigNumber(1)).multipliedBy(100).toNumber()) + '%' }}></i></span>
               <span className="qty">{ toFancyValue(null, item.quantity, false, true) }</span>
@@ -787,7 +802,7 @@ export default function OrderbookPage() {
   const logsBlock = (
     <Box style={{ marginTop: 14 }}>
       <InfiniteScroll dataLength={logs.length} hasMore={moreLogs} next={findLogs} loader={<div></div>}>
-        <div className="log-list">
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)' }}>
           {
             logs.map((item, index) => {
               const pool = item.side == 'lp';
@@ -795,7 +810,7 @@ export default function OrderbookPage() {
               const action = pool ? (item.quantity.gt(0) ? 'Push' : 'Pull') : (buy ? 'Buy' : 'Sell');
               const color = pool ? 'var(--info)' : (buy ? 'var(--lime)' : 'var(--down)');
               return (
-                <div className="card log-row" key={item.account + item.time.getTime().toString() + index.toString()}>
+                <div className="card log-row fx-in" key={item.account + item.time.getTime().toString() + index.toString()}>
                   <span className={'tx-ico ' + (pool ? 'dex' : (buy ? 'in' : 'out'))}><Icon path={pool ? (item.quantity.gt(0) ? mdiLayersPlus : mdiLayersMinus) : (buy ? mdiArrowDownBold : mdiArrowUpBold)} size={0.9}></Icon></span>
                   <div className="tx-main">
                     <div className="tx-title"><span style={{ color }}>{action} { pool ? 'liquidity' : '' }</span></div>
@@ -819,7 +834,7 @@ export default function OrderbookPage() {
       </InfiniteScroll>
     </Box>
   );
-  const vTab = mobile ? tab : (tab == 'info' ? 'maker' : tab);
+  const vTab = AppData.isSSR() ? 'book' : mobile ? tab : (tab == 'info' ? 'maker' : tab);
   return (
     <Box width="100%" mx="auto" className={mobile ? undefined : 'term-grid'}>
       {

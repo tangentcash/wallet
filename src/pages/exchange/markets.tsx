@@ -8,7 +8,7 @@ import { Assetlist } from 'tangentsdk/assetlist';
 import { TextUtil } from 'tangentsdk/text';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Exchange, Balance, Order, Pool, Cursor, AggregatedPair, OrderSide, RouterPath, PolyAsset, PseudoDelegatedPool, DelegatedPool, ExchangeField } from "../../core/exchange";
-import { useEffectAsync } from "../../core/react";
+import { useEffectAsync, useDebouncedEventTick } from "../../core/react";
 import { AppData } from "../../core/app";
 import { mdiMagnify } from "@mdi/js";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
@@ -42,6 +42,11 @@ type CachedBalance = Balance & {
 let swapPathTimeoutId: number | null = null;
 let portfolioSyncTimeoutId: number | null = null;
 let toAssetSymbol = (asset: AssetId): string => asset.chain == 'TAN' && asset.token ? (asset.token || '') : ((asset.token || '') + (asset.chain || ''));
+let processMarketPairs = (data: AggregatedPair[]) => (data || []).map((x) => ({
+  pair: x,
+  whitelisted: !!Whitelist.contractAddressOf(x.primaryAsset) && !!Whitelist.contractAddressOf(x.secondaryAsset),
+  cached: false
+}));
 let toEquityAssets = (assets: Balance[], todayProfits: boolean, available?: boolean) => {
   return (): (Balance & { type: 'std' | 'wrapped' | 'unwrapped', value: BigNumber, equity: { current: BigNumber | null, previous: BigNumber | null } })[] => {
     const list = assets.map((v: Balance) => {
@@ -190,7 +195,7 @@ function RepayableBalanceView(props: { item: Balance & { type: 'std' | 'wrapped'
   const max = BigNumber.min(item.available, asset?.liquidity || item.available);
   return (
     <>
-      <div className="asset-row balance-row">
+      <div className="asset-row balance-row fx-in">
         <AssetImage asset={item.asset} size="3" iconSize="42px"></AssetImage>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="name-usd">
@@ -267,7 +272,7 @@ function StandardBalanceView(props: { item: Balance & { equity: { current: BigNu
   const previousEquity = item.equity.previous ? item.equity.previous : baseEquity;
   const currentEquity = item.equity.current ? item.equity.current : baseEquity;
   return (
-    <div className="asset-row balance-row">
+    <div className="asset-row balance-row fx-in">
       <AssetImage asset={item.asset} size="3" iconSize="42px"></AssetImage>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="name-usd">
@@ -283,21 +288,38 @@ function StandardBalanceView(props: { item: Balance & { equity: { current: BigNu
     </div>
   )
 }
+function SkeletonRows(props: { count?: number }) {
+  const widths: [number, string][] = [[88, '60%'], [70, '45%'], [80, '55%'], [64, '38%']];
+  return <>
+    {
+      Array.from({ length: props.count ?? 16 }, (_, index) => {
+        const [name, line] = widths[index % widths.length];
+        return <div className="pair-row" key={index}><span className="skel" style={{ width: 42, height: 42, borderRadius: '50%' }}></span><div style={{ flex: 1 }}><span className="skel" style={{ width: name, height: 14, display: 'inline-block' }}></span><span className="skel skel-line" style={{ width: line }}></span></div><span className="skel" style={{ width: 92, height: 16 }}></span></div>;
+      })
+    }
+  </>;
+}
+
 function WalletNavigator(props: {
   address: string | null,
   readOnly: boolean,
   todayProfits: boolean,
   available: boolean,
+  initialAssets?: CachedBalance[] | null,
   onTodayProfitsChange: (value: boolean) => any,
   onAssetsChange?: (value: CachedBalance[] | ((prev: CachedBalance[]) => CachedBalance[])) => any
+  onBalancesSettled?: () => any
   onSync?: () => any
 }) {
-  const [assets, setAssets] = useState<CachedBalance[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [sync, setSync] = useState(0);
+  const priceTick = useDebouncedEventTick('update:trade');
+  const seededAssets = useRef<boolean>(props.initialAssets != null);
+  const seededAt = useRef<number>(0);
   const lastAddress = useRef<string | null>(null);
   const spinStart = useRef<number>(0);
   const spinTimeout = useRef<number | undefined>(undefined);
+  const [assets, setAssets] = useState<CachedBalance[]>((props.initialAssets ?? []).map((x) => ({ ...x, cached: false })));
+  const [loading, setLoading] = useState<boolean>(false);
+  const [sync, setSync] = useState(0);
   const beginSpin = () => {
     clearTimeout(spinTimeout.current);
     spinStart.current = Date.now();
@@ -313,9 +335,6 @@ function WalletNavigator(props: {
       setLoading(false);
     }, delay);
   };
-  useEffect(() => () => {
-    clearTimeout(spinTimeout.current);
-  }, []);
   const equityAssets = useMemo(toEquityAssets(assets, props.todayProfits, props.available), [assets, props.todayProfits, props.available, sync]);
   const equity = useMemo((): { previous: BigNumber, current: BigNumber } => {
     return {
@@ -325,6 +344,15 @@ function WalletNavigator(props: {
   }, [equityAssets]);
   useEffectAsync(async () => {
     const address = props.address;
+    if (seededAssets.current && props.initialAssets != null) {
+      seededAssets.current = false;
+      seededAt.current = Date.now();
+      lastAddress.current = address;
+      if (address != null && props.onAssetsChange)
+        props.onAssetsChange(assets);
+      props.onBalancesSettled?.();
+      return;
+    }
     if (sync > 0 && lastAddress.current == address) {
       if (props.onAssetsChange)
         props.onAssetsChange([...assets]);
@@ -362,10 +390,14 @@ function WalletNavigator(props: {
       if (props.onAssetsChange)
         props.onAssetsChange([]);
     }
+    if (lastAddress.current == address)
+      props.onBalancesSettled?.();
     setSync(new Date().getTime());
   }, [props.address, sync]);
   useEffect(() => {
     const updateBalances = () => {
+      if (seededAt.current != 0 && Date.now() - seededAt.current < 3000)
+        return;
       clearTimeout(portfolioSyncTimeoutId ?? undefined);
       portfolioSyncTimeoutId = window.setTimeout(() => {
         portfolioSyncTimeoutId = null;
@@ -382,8 +414,13 @@ function WalletNavigator(props: {
     };
   }, [props.address]);
   useEffect(() => {
+    if (priceTick != 0)
+      setSync(new Date().getTime());
+  }, [priceTick]);
+  useEffect(() => {
     const refetchEquity = () => setSync(new Date().getTime());
     window.addEventListener('exchange:ready', refetchEquity);
+    clearTimeout(spinTimeout.current);
     return () => window.removeEventListener('exchange:ready', refetchEquity);
   }, []);
   
@@ -403,7 +440,7 @@ function WalletNavigator(props: {
           <span className={'hero-refresh-mark' + (loading ? ' spin' : '')}><Icon path={mdiRefresh} size="1em"></Icon></span>
         </button>
       </Tooltip>
-      <div className="hero-sub-row">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', margin: '6px 0 12px', padding: '0 2px' }}>
         <button className="page-sub hero-sub-btn" onClick={() => props.onTodayProfitsChange(!props.todayProfits)}>{ toFancyMoney(Exchange.equityAsset, equity.current.minus(equity.previous), true) } ({ UiUtil.toPercentageDelta(equity.previous, equity.current) }) { props.todayProfits ? 'today' : 'total' } · in { Exchange.equityAsset.chain || '?' }</button>
       </div>
     </Box>
@@ -427,14 +464,14 @@ function WalletAssets(props: {
       </div>
       {
         equityAssets.map((item) =>
-          <div className="asset-card" key={item.asset.id}>
+          <div className="asset-card fx-in" key={item.asset.id}>
             { item.type == 'std' ? <StandardBalanceView item={item} available={props.available}></StandardBalanceView> : <RepayableBalanceView item={item} available={props.available}></RepayableBalanceView> }
           </div>
         )
       }
       {
         props.assets.length > 0 && !equityAssets.length &&
-        <div className="card">
+        <div className="card fx-in">
           <div className="empty">
             <div className="art"><Icon path={mdiBankOutline} size={1.4}></Icon></div>
             <h4>{ props.available ? 'No available assets' : 'No non-zero assets' }</h4>
@@ -453,7 +490,7 @@ function MarketRouter(props: {
   refreshKey?: number
 }) {
   const assets = props.assets;
-  const superMobile = document.body.clientWidth <= 400;
+  const superMobile = typeof document != 'undefined' && document.body.clientWidth <= 400;
   const [polyAssets, setPolyAssets] = useState<PolyAsset[]>([]);
   const [secondaryPoly, setSecondaryPoly] = useState<PolyAsset[] | null>(null);
   const [state, setState] = useState<SwapState>({ amountIn: '', amountOut: '', slippage: '0.50%' });
@@ -713,7 +750,7 @@ function MarketRouter(props: {
         </div>
         {
           bestPaths && bestPaths.length > 0 &&
-          <div className={ 'tiny' + (bestPaths[0].some((leg) => leg.capped) ? ' warn' : ' dim') } style={{ marginTop: 10 }}>{ bestPaths[0].some((leg) => leg.capped) ? 'Only part of the amount is routable — this swap is all-or-none and cannot execute' : <>Routed across { bestPaths[0].length } book{ bestPaths[0].length > 1 ? 's' : '' }</> }</div>
+          <div className={ 'tiny fx-in' + (bestPaths[0].some((leg) => leg.capped) ? ' warn' : ' dim') } style={{ marginTop: 10 }}>{ bestPaths[0].some((leg) => leg.capped) ? 'Only part of the amount is routable — this swap is all-or-none and cannot execute' : <>Routed across { bestPaths[0].length } book{ bestPaths[0].length > 1 ? 's' : '' }</> }</div>
         }
       </div>
       {
@@ -868,11 +905,12 @@ function MarketExplorer(props: {
   const navigate = useNavigate();
   const [launchablePair, setLaunchablePair] = useState<AggregatedPair | null>(null);
   const [mockPairs, setMockPairs] = useState<MockPairEntry[]>(() => { const loaded = loadMockPairs(); persistMockPairs(loaded); return loaded; });
-  const [pairs, setPairs] = useState<{ pair: AggregatedPair, whitelisted: boolean, cached: boolean }[]>([]);
+  const [pairs, setPairs] = useState<{ pair: AggregatedPair, whitelisted: boolean, cached: boolean }[]>((AppData.ssr?.pairs as AggregatedPair[] | undefined) != null ? processMarketPairs(AppData.ssr?.pairs as AggregatedPair[]) : []);
   const [searchPair, setSearchPair] = useState<{ primary: AssetId | null, secondary: AssetId | null }>({ primary: null, secondary: null });
   const [loading, setLoading] = useState(false);
-  const [pools, setPools] = useState<Pool[]>([]);
-  const [delegatedPools, setDelegatedPools] = useState<PseudoDelegatedPool[]>([]);
+  const [pools, setPools] = useState<Pool[]>((AppData.ssr?.pools as Pool[] | null | undefined) ?? []);
+  const [delegatedPools, setDelegatedPools] = useState<PseudoDelegatedPool[]>((AppData.ssr?.delegatedPools as PseudoDelegatedPool[] | null | undefined) ?? []);
+  const seededList = useRef<boolean>(props.type == 'pools' ? AppData.ssr?.pools != null : AppData.ssr?.delegatedPools != null);
   const [morePools, setMorePools] = useState(true);
   const [text, setText] = useState('');
   const textFilter = useMemo(() => {
@@ -1003,20 +1041,27 @@ function MarketExplorer(props: {
       return false;
     }
   }, [props.type, pools]);
+  const seededPairs = useRef<boolean>(AppData.ssr?.pairs != null);
   useEffectAsync(async () => {
     if (props.type == 'pairs') {
+      if (seededPairs.current) {
+        seededPairs.current = false;
+        setLoading(false);
+        return;
+      }
       setLoading(true);
       try {
-        const process = (data: AggregatedPair[]) => (data || []).map((x) => ({
-          pair: x,
-          whitelisted: !!Whitelist.contractAddressOf(x.primaryAsset) && !!Whitelist.contractAddressOf(x.secondaryAsset),
-          cached: false
-        }));
+        const process = processMarketPairs;
         const data = process(await Exchange.marketPairs((cache) => setPairs(prev => prev.length > 0 ? prev : process(cache))));
         setPairs(data);
       } catch { }
       setLoading(false);
     } else if (props.type == 'pools' || props.type == 'delegated-pools') {
+      if (seededList.current) {
+        seededList.current = false;
+        setLoading(false);
+        return;
+      }
       await findPools(true);
     }
 
@@ -1077,7 +1122,7 @@ function MarketExplorer(props: {
           <div className="pair-list">
             {
               pairsFilter.map((item) =>
-                <button className="pair-row" key={item.pair.id.toString() + ':' + item.pair.primaryAsset.id} onClick={() => navigate(`/market/${Exchange.toOrderbookQuery(item.pair.primaryAsset, item.pair.secondaryAsset)}`)}>
+                <button className="pair-row fx-in" key={item.pair.id.toString() + ':' + item.pair.primaryAsset.id} onClick={() => navigate(`/market/${Exchange.toOrderbookQuery(item.pair.primaryAsset, item.pair.secondaryAsset)}`)}>
                   <span style={{ position: 'relative', width: 45, height: 45, flex: 'none' }}>
                     <AssetImage asset={item.pair.primaryAsset} size="3" iconSize="36px"></AssetImage>
                     <AssetImage asset={item.pair.secondaryAsset} size="1" iconSize="22px" style={{ position: 'absolute', bottom: 0, right: 0, border: '2px solid var(--card)', borderRadius: '50%' }}></AssetImage>
@@ -1100,21 +1145,18 @@ function MarketExplorer(props: {
             }
             {
               loading && !pairsFilter.length &&
-              <>
-                <div className="pair-row"><span className="skel" style={{ width: 42, height: 42, borderRadius: '50%' }}></span><div style={{ flex: 1 }}><span className="skel" style={{ width: 88, height: 14, display: 'inline-block' }}></span><span className="skel skel-line" style={{ width: '60%' }}></span></div><span className="skel" style={{ width: 92, height: 16 }}></span></div>
-                <div className="pair-row"><span className="skel" style={{ width: 42, height: 42, borderRadius: '50%' }}></span><div style={{ flex: 1 }}><span className="skel" style={{ width: 70, height: 14, display: 'inline-block' }}></span><span className="skel skel-line" style={{ width: '45%' }}></span></div><span className="skel" style={{ width: 92, height: 16 }}></span></div>
-              </>
+              <SkeletonRows></SkeletonRows>
             }
             {
               !loading && !pairsFilter.length &&
-              <div className="card">
+              <div className="card fx-in">
                 <div className="empty tight">
                   <div className="art"><Icon path={mdiMagnify} size={1.4}></Icon></div>
                   <h4>No pairs match</h4>
                   <p>Try another search term, or launch a new pair below.</p>
                 </div>
                 <div className={'pair-launch' + (searchPair.primary && searchPair.secondary ? '' : ' no-btn')}>
-                  <div className="pair-launch-cap">New pair</div>
+                  <div style={{ font: '700 10.5px var(--sans)', letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-3)', textAlign: 'center', marginBottom: '10px' }}>New pair</div>
                   <div className="pair-launch-row">
                     <AssetSelector title="base asset" value={searchPair.primary} onChange={(value) => updateSearchPair(prev => ({ primary: value || null, secondary: prev?.secondary || null }))}>
                       <button className={searchPair.primary ? 'token-select' : 'token-select dot'}>
@@ -1152,10 +1194,10 @@ function MarketExplorer(props: {
             props.type == 'pools' ?
             <Box>
               <InfiniteScroll dataLength={pools.length} hasMore={morePools} next={findPools} loader={<div></div>}>
-                { pools.map((item) => <Box key={item.poolId.toString()} mb="4"><PoolView item={item} readOnly={true}></PoolView></Box>) }
+                { pools.map((item) => <Box key={item.poolId.toString()} className="fx-in" mb="4"><PoolView item={item} readOnly={true}></PoolView></Box>) }
                 {
                   !loading && !pools.length &&
-                  <div className="card">
+                  <div className="card fx-in">
                     <div className="empty" style={{ padding: '32px 24px' }}>
                       <div className="art"><Icon path={mdiChartTimelineVariant} size={1.4}></Icon></div>
                       <h4>No pools yet</h4>
@@ -1166,7 +1208,7 @@ function MarketExplorer(props: {
               </InfiniteScroll>
             </Box> :
             <Box>
-              { delegatedPools.map((item) => <Box key={item.pairId.toString() + ':' + item.primaryAsset.id + ':' + item.secondaryAsset.id} mb="4"><PseudoDelegatedPoolView item={item} assets={props.assets || []}></PseudoDelegatedPoolView></Box>) }
+              { delegatedPools.map((item) => <Box key={item.pairId.toString() + ':' + item.primaryAsset.id + ':' + item.secondaryAsset.id} className="fx-in" mb="4"><PseudoDelegatedPoolView item={item} assets={props.assets || []}></PseudoDelegatedPoolView></Box>) }
               {
                 !loading && !delegatedPools.length &&
                 <div className="card">
@@ -1203,22 +1245,38 @@ export default function PortfolioPage() {
   const [search, setSearch] = useSearchParams();
   const [viewPull, setViewPull] = useState(0);
   const [query, setQuery] = useState('');
-  const [assets, setAssets] = useState<CachedBalance[]>([]);
-  const [viewer, setViewer] = useState<'market-pairs' | 'market-router' | 'market-pools' | 'market-delegated-pools' | 'wallet'>('market-pairs');
+  const [assets, setAssets] = useState<CachedBalance[]>(((AppData.ssr?.balances as CachedBalance[] | null | undefined) ?? []).map((x) => ({ ...x, cached: false })));
+  const [viewer, setViewer] = useState<'market-pairs' | 'market-router' | 'market-pools' | 'market-delegated-pools' | 'wallet'>(() => {
+    const view = search.get('view');
+    if (view == 'market-router' || view == 'market-pools' || view == 'market-delegated-pools' || view == 'market-pairs')
+      return view;
+    if (view != null && view.startsWith('wallet'))
+      return 'wallet';
+    return 'market-pairs';
+  });
   const [searching, setSearching] = useState(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [todayProfits, setTodayProfits] = useState(true);
-  const [settled, setSettled] = useState(false);
-  const [historic, setHistoric] = useState<'orders' | 'pools' | 'delegated' | null>(null);
+  const [settled, setSettled] = useState(() => {
+    const view = search.get('view') || '';
+    return view.includes('closed') || view.includes('historic-orders') || view.includes('historic-pools') || view.includes('historic-delegated-pools');
+  });
+  const [historic, setHistoric] = useState<'orders' | 'pools' | 'delegated' | null>(() => {
+    const view = search.get('view') || '';
+    return view.includes('historic-orders') ? 'orders' : (view.includes('historic-pools') ? 'pools' : (view.includes('historic-delegated-pools') ? 'delegated' : null));
+  });
   const [availableOnly, setAvailableOnly] = useState(false);
   const [assetsReady, setAssetsReady] = useState(false);
   const [swapPair, setSwapPair] = useState<{ primary: AssetId | null, secondary: AssetId | null }>({ primary: null, secondary: null });
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [pools, setPools] = useState<Pool[]>([]);
-  const [delegatedPools, setDelegatedPools] = useState<DelegatedPool[]>([]);
-  const [moreOrders, setMoreOrders] = useState(true);
-  const [morePools, setMorePools] = useState(true);
-  const [moreDelegatedPools, setMoreDelegatedPools] = useState(true);
+  const [orders, setOrders] = useState<Order[]>((AppData.ssr?.accountOrders as Order[] | null | undefined) ?? []);
+  const [pools, setPools] = useState<Pool[]>((AppData.ssr?.accountPools as Pool[] | null | undefined) ?? []);
+  const [delegatedPools, setDelegatedPools] = useState<DelegatedPool[]>((AppData.ssr?.accountDelegatedPools as DelegatedPool[] | null | undefined) ?? []);
+  const seededWalletLists = useRef<boolean>(AppData.ssr?.accountOrders != null && AppData.ssr?.accountPools != null && AppData.ssr?.accountDelegatedPools != null);
+  const [listsBooted, setListsBooted] = useState<boolean>(baseAddress == null || seededWalletLists.current);
+  const [balancesSettled, setBalancesSettled] = useState<boolean>(baseAddress == null || seededWalletLists.current);
+  const [moreOrders, setMoreOrders] = useState(AppData.ssr?.accountOrders == null);
+  const [morePools, setMorePools] = useState(AppData.ssr?.accountPools == null);
+  const [moreDelegatedPools, setMoreDelegatedPools] = useState(AppData.ssr?.accountDelegatedPools == null);
   const inflight = useRef(0);
   const ordersSeq = useRef(0);
   const poolsSeq = useRef(0);
@@ -1402,7 +1460,12 @@ export default function PortfolioPage() {
       AppStorage.set(ExchangeField.PortfolioMarket, viewer);
 
     if (viewer == 'wallet') {
+      if (seededWalletLists.current) {
+        seededWalletLists.current = false;
+        return;
+      }
       await Promise.all([findOrders(true), findPools(true), findDelegatedPools(true)]);
+      setListsBooted(true);
     }
   }, [viewer, params.account, readOnly, settled, historic, viewPull]);
   useEffectAsync(async () => {
@@ -1410,30 +1473,21 @@ export default function PortfolioPage() {
     setDisplayAsset(Exchange.equityAsset.chain || '');
   }, []);
   useEffect(() => {
-    const view = search.get('view') || AppStorage.get(ExchangeField.PortfolioView) || null;
+    const view = search.get('view');
     const marketView = view != null ? (['market-pairs', 'market-router', 'market-pools', 'market-delegated-pools'] as ('market-pairs' | 'market-router' | 'market-pools' | 'market-delegated-pools')[]).find((x) => x == view) : undefined;
     if (marketView != null) {
       setHistoric(null);
-      if (!readOnly) {
-        AppStorage.set(ExchangeField.PortfolioView, marketView);
-      }
       setSettled(false);
       setViewer(marketView);
     } else if (view != null && view.startsWith('wallet')) {
-      if (!readOnly) {
-        AppStorage.set(ExchangeField.PortfolioView, 'wallet');
-      }
       const hist = view.includes('historic-orders') ? 'orders' : (view.includes('historic-pools') ? 'pools' : (view.includes('historic-delegated-pools') ? 'delegated' : null));
       setSettled(view.includes('closed') || hist != null);
       setHistoric(hist);
       setViewer('wallet');
     } else {
       setHistoric(null);
-      if (!readOnly) {
-        AppStorage.set(ExchangeField.PortfolioView);
-      }
     }
-  }, [search, readOnly, params.account]);
+  }, [search, params.account]);
   useEffect(() => {
     setAssetsReady(false);
   }, [params.account]);
@@ -1548,7 +1602,7 @@ export default function PortfolioPage() {
         </div>
       </Box>
       <Box>
-        <WalletNavigator address={baseAddress} available={viewer == 'wallet' ? availableOnly : false} readOnly={readOnly} todayProfits={todayProfits} onTodayProfitsChange={setTodayProfits} onSync={() => setViewPull((prev) => prev + 1)} onAssetsChange={(value: CachedBalance[] | ((prev: CachedBalance[]) => CachedBalance[])) => { setAssets(value); setAssetsReady(true); }}></WalletNavigator>
+        <WalletNavigator address={baseAddress} available={viewer == 'wallet' ? availableOnly : false} readOnly={readOnly} todayProfits={todayProfits} initialAssets={(AppData.ssr?.balances as CachedBalance[] | null | undefined) ?? null} onTodayProfitsChange={setTodayProfits} onSync={() => setViewPull((prev) => prev + 1)} onAssetsChange={(value: CachedBalance[] | ((prev: CachedBalance[]) => CachedBalance[])) => { setAssets(value); setAssetsReady(true); }} onBalancesSettled={() => setBalancesSettled(true)}></WalletNavigator>
       </Box>
       <Box style={{ marginTop: 2 }}>
         <SegmentedControl.Root value={tab} radius="full" size="3" mb="4" onValueChange={(value) => openTab(value as 'trade' | 'swap' | 'earn' | 'wallet')}>
@@ -1562,13 +1616,21 @@ export default function PortfolioPage() {
           <MarketExplorer assets={viewer == 'market-router' || viewer == 'market-delegated-pools' ? assets : undefined} type={toMarketExplorerType(viewer)} setType={(type) => setSearch({ view: 'market-' + type })} refreshKey={viewPull} onPair={setSwapPair}></MarketExplorer>
         }
         {
-          viewer == 'wallet' &&
+          viewer == 'wallet' && baseAddress != null && !(listsBooted && balancesSettled) &&
+          <Box>
+            <div className="pair-list">
+              <SkeletonRows></SkeletonRows>
+            </div>
+          </Box>
+        }
+        {
+          viewer == 'wallet' && (baseAddress == null || (listsBooted && balancesSettled)) &&
           <Box>
             { historic == null && <WalletAssets assets={assets} todayProfits={todayProfits} readOnly={readOnly} available={availableOnly} onAvailableChange={setAvailableOnly}></WalletAssets> }
             {
               historic == null && assetsReady && !assets.length &&
               <Box>
-                <div className="card">
+                <div className="card fx-in">
                   <div className="empty">
                     <div className="art"><Icon path={mdiWalletOutline} size={1.4}></Icon></div>
                     <h4>No assets</h4>
@@ -1590,7 +1652,7 @@ export default function PortfolioPage() {
                     <InfiniteScroll dataLength={delegatedPools.length} hasMore={moreDelegatedPools} next={findDelegatedPools} loader={<div></div>}>
                       {
                         delegatedPools.map((item) =>
-                          <Box key={item.id.toString()} mb="3">
+                          <Box key={item.id.toString()} className="fx-in" mb="3">
                             <DelegatedPoolView item={item} assets={assets} readOnly={readOnly}></DelegatedPoolView>
                           </Box>)
                       }
@@ -1620,7 +1682,7 @@ export default function PortfolioPage() {
                     <InfiniteScroll dataLength={pools.length} hasMore={morePools} next={findPools} loader={<div></div>}>
                       {
                         pools.map((item) =>
-                          <Box key={item.poolId.toString()} mb="3">
+                          <Box key={item.poolId.toString()} className="fx-in" mb="3">
                             <PoolView item={item} readOnly={readOnly}></PoolView>
                           </Box>)
                       }
@@ -1650,7 +1712,7 @@ export default function PortfolioPage() {
                     <InfiniteScroll dataLength={orders.length} hasMore={moreOrders} next={findOrders} loader={<div></div>}>
                       {
                         orders.map((item) =>
-                          <Box key={item.orderId.toString()} mb="3">
+                          <Box key={item.orderId.toString()} className="fx-in" mb="3">
                             <OrderView item={item} readOnly={readOnly}></OrderView>
                           </Box>)
                       }
@@ -1685,13 +1747,13 @@ export default function PortfolioPage() {
                       <InfiniteScroll dataLength={delegatedPools.length} hasMore={moreDelegatedPools} next={findDelegatedPools} loader={<div></div>}>
                         {
                           delegatedPools.map((item) =>
-                            <Box key={item.id.toString()} mb="3">
+                            <Box key={item.id.toString()} className="fx-in" mb="3">
                               <DelegatedPoolView item={item} assets={assets} readOnly={readOnly}></DelegatedPoolView>
                             </Box>)
                         }
                       </InfiniteScroll>
                     </div>
-                    { !loading && !delegatedPools.length && <div className="card"><div className="empty"><div className="art"><Icon path={mdiChartTimelineVariant} size={1.4}></Icon></div><h4>No delegated liquidity history</h4><p>Withdrawn vault positions will show up here.</p></div></div> }
+                    { !loading && !delegatedPools.length && <div className="card fx-in"><div className="empty"><div className="art"><Icon path={mdiChartTimelineVariant} size={1.4}></Icon></div><h4>No delegated liquidity history</h4><p>Withdrawn vault positions will show up here.</p></div></div> }
                   </Box>
                 }
                 {
@@ -1701,13 +1763,13 @@ export default function PortfolioPage() {
                       <InfiniteScroll dataLength={pools.length} hasMore={morePools} next={findPools} loader={<div></div>}>
                         {
                           pools.map((item) =>
-                            <Box key={item.poolId.toString()} mb="3">
+                            <Box key={item.poolId.toString()} className="fx-in" mb="3">
                               <PoolView item={item} readOnly={readOnly}></PoolView>
                             </Box>)
                         }
                       </InfiniteScroll>
                     </div>
-                    { !loading && !pools.length && <div className="card"><div className="empty"><div className="art"><Icon path={mdiChartTimelineVariant} size={1.4}></Icon></div><h4>No liquidity pools history</h4><p>Settled positions will show up here.</p></div></div> }
+                    { !loading && !pools.length && <div className="card fx-in"><div className="empty"><div className="art"><Icon path={mdiChartTimelineVariant} size={1.4}></Icon></div><h4>No liquidity pools history</h4><p>Settled positions will show up here.</p></div></div> }
                   </Box>
                 }
                 {
@@ -1717,13 +1779,13 @@ export default function PortfolioPage() {
                       <InfiniteScroll dataLength={orders.length} hasMore={moreOrders} next={findOrders} loader={<div></div>}>
                         {
                           orders.map((item) =>
-                            <Box key={item.orderId.toString()} mb="3">
+                            <Box key={item.orderId.toString()} className="fx-in" mb="3">
                               <OrderView item={item} readOnly={readOnly}></OrderView>
                             </Box>)
                         }
                       </InfiniteScroll>
                     </div>
-                    { !loading && !orders.length && <div className="card"><div className="empty"><div className="art"><Icon path={mdiListBoxOutline} size={1.4}></Icon></div><h4>No historic orders</h4><p>Settled and cancelled orders will show up here.</p></div></div> }
+                    { !loading && !orders.length && <div className="card fx-in"><div className="empty"><div className="art"><Icon path={mdiListBoxOutline} size={1.4}></Icon></div><h4>No historic orders</h4><p>Settled and cancelled orders will show up here.</p></div></div> }
                   </Box>
                 }
               </Box>

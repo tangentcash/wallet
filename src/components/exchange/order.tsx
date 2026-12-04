@@ -4,6 +4,7 @@ import { AssetId } from "tangentsdk/algorithm";
 import { UiUtil } from "tangentsdk/ui";
 import { Assetlist } from "tangentsdk/assetlist";
 import { useMemo, useState } from "react";
+import { useDebouncedEventTick } from "../../core/react";
 import { AlertBox, AlertType } from "../alert";
 import { PerformerButton, Builder } from "./performer";
 import * as Collapsible from "@radix-ui/react-collapsible";
@@ -15,9 +16,10 @@ export default function OrderView(props: { item: Order, open?: boolean, flash?: 
   const price = useMemo((): BigNumber | null => {
     return item.price || item.stopPrice || item.fillingPrice || null;
   }, [props]);
+  const priceTick = useDebouncedEventTick('update:trade');
   const possiblePrice = useMemo((): BigNumber | null => {
     return price || Exchange.priceOf(item.primaryAsset, item.secondaryAsset).close
-  }, [props, price]);
+  }, [props, price, priceTick]);
   const quantity = useMemo((): BigNumber | null => {
     if (item.side == OrderSide.Sell)
       return item.startingValue;

@@ -633,7 +633,7 @@ function EventRow(props: { icon: string, cls?: string, title: string, badge?: an
       <div className="event-row">
         <span className={'event-ico ' + (props.cls || '')}><Icon path={props.icon} size={0.9}></Icon></span>
         <div className="event-main">
-          <div className="event-text">
+          <div style={{ flex: '1 1 min-content' }}>
             <div className="event-title">{ props.title }{ props.badge }</div>
             { props.meta != null && <div className="event-meta">{ props.meta }</div> }
           </div>
@@ -890,15 +890,13 @@ export function TransactionView(props: { variant?: 'row' | 'full', ownerAddress:
     return flow.deltas.some((d, i) => flow.deltas.some((e, j) => j > i && d.asset.chain !== e.asset.chain && symbols[i] === symbols[j]));
   }, [flow]);
   const [expanded, setExpanded] = useState(props.open || false);
-  if (!props.preview && !pending && (!AppData.tip || receipt.block_number.gt(AppData.tip)))
-    AppData.tip = receipt.block_number;
   const primary = flow.deltas[0] || null;
   const time = pending ? 'just now' : secondsToDuration(Math.max(0, Math.round((Date.now() - (receipt.block_time ? receipt.block_time.toNumber() : Date.now())) / 1000)), true) + ' ago';
   if (props.variant == 'row') {
     const icon = toIcon(type, flow.direction, props.preview ? true : pending, reverted);
     const detail = toRowDetail(transaction, receipt, type, flow.direction, props.ownerAddress);
     const row = (
-      <div className={'tx-row' + (icon.cls.startsWith('t-') ? ' ' + icon.cls : '') + (props.preview ? ' tx-row-clickable' : '')}>
+      <div className={'tx-row fx-in' + (icon.cls.startsWith('t-') ? ' ' + icon.cls : '') + (props.preview ? ' tx-row-clickable' : '')}>
         <span className={'tx-ico ' + icon.cls}><Icon path={icon.path} size={1} /></span>
         <div className="tx-main">
           <div className="tx-title">{ label }</div>
@@ -933,7 +931,7 @@ export function TransactionView(props: { variant?: 'row' | 'full', ownerAddress:
             <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 8 }}>
               {
                 reverted ?
-                <span className="tx-failed" title="Transaction reverted"><Icon path={mdiAlertOctagram} size={1.1} /></span> :
+                <span style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--down)' }} title="Transaction reverted"><Icon path={mdiAlertOctagram} size={1.1} /></span> :
                 <div className="tx-amt">
                   {
                     flow.deltas.length > 0 ?

@@ -1617,7 +1617,7 @@ export default function InteractionPage() {
                 </div>
               </div>
             </div>
-            <div className="fee-note" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ color: 'var(--text-2)', fontSize: '13px', marginTop: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <Tooltip content={program.feeMode == 'custom' && program.quote != null && !feeQuoteExpired ? 'Relayer-quoted network fee, valid until block #' + program.quote.expiryBlockNumber.toNumber() : 'Fee to be deducted from account balance'}>
                 <span>{ program.feeMode == 'custom' ? 'Network fee' : 'Vault fee' }</span>
               </Tooltip>

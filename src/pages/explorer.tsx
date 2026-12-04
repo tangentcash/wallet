@@ -28,9 +28,12 @@ export default function ExplorerPage() {
   const [subject, setSubject] = useState('');
   const [asset, setAsset] = useState<AssetId | null>(null);
   const [blockchains, setBlockchains] = useState<any[]>([]);
-  const [tab, setTab] = useState<'blocks' | 'transactions' | 'vaults'>('blocks');
-  const [blocks, setBlocks] = useState<{ blockNumber: number, blockHash: string }[]>([]);
-  const [transactions, setTransactions] = useState<{ transaction: any, receipt?: any, state?: SummaryState }[]>([]);
+  const [tab, setTab] = useState<'blocks' | 'transactions' | 'vaults'>(() => {
+    const view = search.get('view');
+    return view == 'transactions' || view == 'vaults' ? view : 'blocks';
+  });
+  const [blocks, setBlocks] = useState<{ blockNumber: number, blockHash: string }[]>((AppData.ssr?.blocks as { blockNumber: number, blockHash: string }[] | undefined) ?? []);
+  const [transactions, setTransactions] = useState<{ transaction: any, receipt?: any, state?: SummaryState }[]>((AppData.ssr?.transactions as { transaction: any, receipt?: any, state?: SummaryState }[] | undefined) ?? []);
   const [vaults, setVaults] = useState<any[]>([]);
   const [moreBlocks, setMoreBlocks] = useState(true);
   const [moreTransactions, setMoreTransactions] = useState(true);
@@ -44,7 +47,8 @@ export default function ExplorerPage() {
       AppData.setTitle(tab == 'transactions' ? 'Transactions' : 'Blocks');
   }, [tab, asset]);
   const blockNumber = useMemo((): BigNumber | null => {
-    return AppData.tip;
+    const seedTip = AppData.ssr?.tip;
+    return AppData.tip ?? (typeof seedTip == 'number' || typeof seedTip == 'string' ? new BigNumber(seedTip as number) : null);
   }, [counter]);
   const blockchainExt = useMemo((): ExtendedField | null => {
     if (!asset)
@@ -175,15 +179,23 @@ export default function ExplorerPage() {
       return null;
     }
   }, [asset, vaults, search]);
+  const seededBlocks = useRef<boolean>(AppData.ssr?.blocks != null);
+  const seededTransactions = useRef<boolean>(AppData.ssr?.transactions != null);
   useEffectAsync(async () => {
     await AppData.sync();
     switch (tab) {
       case 'blocks': {
-        await findBlocks(true);
+        if (seededBlocks.current)
+          seededBlocks.current = false;
+        else
+          await findBlocks(true);
         break;
       }
       case 'transactions': {
-        await findTransactions(true);
+        if (seededTransactions.current)
+          seededTransactions.current = false;
+        else
+          await findTransactions(true);
         break;
       }
       case 'vaults': {
@@ -254,7 +266,7 @@ export default function ExplorerPage() {
               {
                 blocks.map((item, index) =>
                   <Link key={item.blockHash + index + '_block'} to={'/block/' + item.blockNumber} style={{ color: 'inherit', textDecoration: 'none', display: 'block' }}>
-                    <div className="tx-row">
+                    <div className="tx-row fx-in">
                       <span className="tx-ico"><Icon path={mdiCubeOutline} size={1} style={{ color: index == 0 ? 'var(--lime)' : undefined }}></Icon></span>
                       <div className="tx-main">
                         <div className="tx-title num" style={{ fontWeight: 750, fontSize: 15.5 }}>Block #{ UiUtil.toValue(null, item.blockNumber, false, false) }</div>

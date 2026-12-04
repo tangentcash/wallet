@@ -180,7 +180,7 @@ export function AddressView(props: { address: { asset: AssetId, purpose?: string
       </div>
       <Flex justify="center">
         <Box style={{ textAlign: 'center' }}>
-          <div className="av-k">{ toAddressType(props.address.purpose || '') }{ target.tag ? ' (DT)' : '' }</div>
+          <div style={{ fontSize: '10.5px', letterSpacing: '0.06em', textTransform: 'uppercase', fontWeight: '700', color: 'var(--text-3)', marginTop: '14px' }}>{ toAddressType(props.address.purpose || '') }{ target.tag ? ' (DT)' : '' }</div>
           <button
             type="button"
             className="av-addr"

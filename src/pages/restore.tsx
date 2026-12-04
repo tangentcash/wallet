@@ -2,20 +2,16 @@ import { Button, Select, TextField } from "@radix-ui/themes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { mdiAlertCircleOutline, mdiAlertOutline, mdiDownload, mdiFileDocumentOutline, mdiKeyOutline, mdiEyeOutline } from '@mdi/js';
 import { AlertBox, AlertType } from "../components/alert";
-
-import AddressAvatar from "../components/avatar";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { SafeStorage } from "../core/storage";
 import { ByteUtil, Chain, Pubkeyhash, Signing } from "tangentsdk/algorithm";
 import { NetworkType, WalletType } from "tangentsdk/rpc";
 import { AppData } from "../core/app";
 import { UiUtil } from "tangentsdk/ui";
+import AddressAvatar from "../components/avatar";
 import Icon from '../components/icon';
-import './restore.css';
 
-// @ts-ignore
 const PASSWORD_SIZE = 6;
-
 
 export default function RestorePage() {
   const [params] = useSearchParams();

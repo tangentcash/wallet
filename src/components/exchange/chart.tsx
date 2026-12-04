@@ -1,4 +1,4 @@
-import { Box, Dialog, Flex, Select, Tabs, Text, Tooltip } from "@radix-ui/themes";
+import { Box, Dialog, Flex, Select, Text, Tooltip } from "@radix-ui/themes";
 import { AppData } from "../../core/app";
 import { RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Exchange, AggregatedLog, AggregatedPair, OrderSide } from "../../core/exchange";
@@ -148,7 +148,7 @@ function colorOf(property: string): string | undefined {
   }
 
   if (!styles) {
-    const element = document.querySelector('.radix-themes')
+    const element = typeof document != 'undefined' ? document.querySelector('.radix-themes') : null;
     if (element != null) {
       styles = getComputedStyle(element);
     }
@@ -200,6 +200,8 @@ export function ChartView(props: {
       crosshairTimeout = null;
     }, 50) as any;
   }, [props.onCrosshairMove]);
+  if (AppData.isSSR())
+    return <Box style={{ width: '100%', aspectRatio: '16 / 9', minHeight: 240 }} />;
   const mobile = document.body.clientWidth <= 800;
   const priceScaleActive = !mobile || props.type == ChartViewType.Candles || props.type == ChartViewType.Bars;
   const priceLine = { priceLineVisible: priceScaleActive, lastValueVisible: priceScaleActive };
@@ -306,7 +308,7 @@ export function ChartWidget({
   bare,
   reversed
 }: ChartProps) {
-  const mobile = document.body.clientWidth <= 800;
+  const mobile = typeof document != 'undefined' && document.body.clientWidth <= 800;
   const frameRef = useRef<HTMLDivElement>(null);
   const seriesRef = useRef<IChartApi>(null);
   const priceSeriesRef = useRef<SeriesApiRef<'Candlestick' | 'Bar' | 'Area' | 'Line'>>(null);
@@ -319,6 +321,9 @@ export function ChartWidget({
     ready: false,
     loading: false
   });
+  const fetchingRef = useRef(false);
+  const fetchGenRef = useRef(0);
+  const fetchSeriesRef = useRef<(range: LogicalRange | null) => Promise<void>>(async () => { });
   const [series, setSeries] = useState<{ price: PriceBar[], volume: VolumeBar[] }>({
     price: [],
     volume: []
@@ -365,14 +370,14 @@ export function ChartWidget({
     };
   }, [pair?.id, options.crosshair, options.view, options.inverted, options.price, mobile]);
   const fetchSeries = useCallback(async (range: LogicalRange | null) => {
-    if (!pair || !priceSeriesRef.current || state.loading)
+    if (!pair || state.loading || fetchingRef.current)
       return;
 
     if (state.ready) {
       if (state.from <= state.launch)
         return;
 
-      const bars = range != null ? priceSeriesRef.current.api()?.barsInLogicalRange(range) || null : null;
+      const bars = range != null ? priceSeriesRef.current?.api()?.barsInLogicalRange(range) || null : null;
       if (!bars || bars.barsBefore > 0)
         return;
     }
@@ -385,9 +390,14 @@ export function ChartWidget({
       return;
       
     const reset = !state.ready;
+    const gen = fetchGenRef.current;
+    fetchingRef.current = true;
     setState(prev => ({ ...prev, loading: true }));
     try {
       const result = await Exchange.marketPairPriceSeries(pair.id, options.interval, Math.floor(from / options.interval));
+      if (fetchGenRef.current != gen)
+        return;
+
       const price: PriceBar[] = [], volume: VolumeBar[] = [];
       const rec = (value: BigNumber): number => value.gt(0) ? new BigNumber(1).dividedBy(value).toNumber() : 0;
       let min = result.length > 0 ? Number.MAX_SAFE_INTEGER : Number.MIN_SAFE_INTEGER;
@@ -425,17 +435,28 @@ export function ChartWidget({
         price: reset ? price : mergePriceSeries(prev.price, price),
         volume: reset ? volume : mergeVolumeSeries(prev.volume, volume)
       }));
-      setTimeout(() => setState(prev => ({
-        ...prev,
-        ready: true,
-        loading: false,
-        from: reset ? min : Math.min(min, prev.from, from),
-        to: reset ? max : Math.max(max, prev.to)
-      })), 500);
+      const exhausted = result.length == 0;
+      setTimeout(() => {
+        if (fetchGenRef.current != gen)
+          return;
+
+        setState(prev => ({
+          ...prev,
+          ready: true,
+          loading: false,
+          from: reset ? min : exhausted || min >= prev.from ? Number.MIN_SAFE_INTEGER : min,
+          to: reset ? max : Math.max(max, prev.to)
+        })); fetchingRef.current = false;
+      }, 500);
     } catch {
+      if (fetchGenRef.current != gen)
+        return;
+
       setState(prev => ({ ...prev, ready: true, loading: false, from: Number.MIN_SAFE_INTEGER }));
+      fetchingRef.current = false;
     }
   }, [pair, reversed, state, options.bars, options.interval]);
+  fetchSeriesRef.current = fetchSeries;
   const fitChart = useCallback((api?: IChartApi) => {
     if (api != null) {
       seriesRef.current = api;
@@ -470,10 +491,10 @@ export function ChartWidget({
       setLegendBar({ price: priceBar, volume: volumeBar });
   }, [onScrub]);
   useEffectAsync(async () => {
-    if (!state.ready && priceSeriesRef.current) {
-      await fetchSeries(null);
+    if (!state.ready) {
+      await fetchSeriesRef.current(null);
     }
-  }, [state.ready, priceSeriesRef.current, fetchSeries]);
+  }, [state.ready, pair?.id, options.interval]);
   useEffect(() => {
     if (!pair || !state.ready || !tradeEvents.length)
       return;
@@ -580,6 +601,7 @@ export function ChartWidget({
       <div ref={frameRef} className={bare ? 'chart-bleed' : undefined} style={{ position: 'relative', height: mobile ? 'max(300px, 50vh)' : 660 }}>
         <div style={{ position: 'absolute', inset: 0 }}>
           <ChartView
+            key={ options.interval }
             type={options.view}
             options={chartOptions}
             priceRef={priceSeriesRef}
@@ -588,7 +610,7 @@ export function ChartWidget({
             volumeData={series.volume}
             onInit={(api) => fitChart(api)}
             onCrosshairMove={(e) => fitLegend(e)}
-            onVisibleLogicalRangeChange={fetchSeries}></ChartView>
+            onVisibleLogicalRangeChange={(range) => fetchSeriesRef.current(range)}></ChartView>
           { !mobile && <Box position="absolute" top="0" left="0" pl="3" pt="2" style={bare ? { zIndex: 1, paddingInlineStart: 'var(--shell-pad)' } : { zIndex: 1 }}>
             {
               pair?.primaryAsset && pair?.secondaryAsset &&
@@ -612,34 +634,29 @@ export function ChartWidget({
         </div>
       </div>
       <div className="chart-foot">
-        <Tabs.Root className="range-tabs" value={ String(options.interval) } onValueChange={(v) => {
+        <Select.Root size="1" value={ String(options.interval) } onValueChange={(v) => {
           onOptionsChange(prev => ({ ...prev, interval: parseInt(v) }));
-          setState(prev => ({ ...prev, ready: false }));
+          fetchGenRef.current++;
+          fetchingRef.current = false;
+          setState(prev => ({ ...prev, ready: false, loading: false }));
+          setSeries({ price: [], volume: [] });
+          setLegendBar({ });
         }}>
-          <Tabs.List size="1">
+          <Select.Trigger className="interval-select" />
+          <Select.Content>
             {
-              ([
-                [1800, '30m'],
-                [3600, '1h'],
-                [14400, '4h'],
-                [86400, '1d'],
-                [604800, '1w']
-              ] as [number, string][]).map(([value, label]) =>
-                <Tabs.Trigger key={value} value={ String(value) }>{ label }</Tabs.Trigger>)
+              options.intervals.map((item) =>
+                <Select.Item key={item[0]} value={item[0].toString()}>{ item[1] }</Select.Item>)
             }
-          </Tabs.List>
-        </Tabs.Root>
-        {
-          !mobile && ![1800, 3600, 14400, 86400, 604800].includes(options.interval) &&
-          <span className="badge flat mono">{ interval }</span>
-        }
+          </Select.Content>
+        </Select.Root>
         <div className="chart-foot-side">
           {
             !mobile &&
             <>
               <span className="chart-foot-next">NEXT BLOCK</span>
               <Clock></Clock>
-              <span className="chart-foot-div"></span>
+              <span style={{ width: '1px', height: '18px', background: 'var(--line)' }}></span>
             </>
           }
           <Dialog.Root>
@@ -649,21 +666,6 @@ export function ChartWidget({
             <Dialog.Content maxWidth="450px">
               <Dialog.Title>Configure</Dialog.Title>
               <Flex direction="column" gap="2">
-                <Select.Root value={options.interval.toString()} onValueChange={(e) => {
-                  onOptionsChange(prev => ({ ...prev, interval: parseInt(e) }));
-                  setState(prev => ({ ...prev, ready: false }));
-                }}>
-                  <Select.Trigger />
-                  <Select.Content>
-                    <Select.Group>
-                      <Select.Label>Interval</Select.Label>
-                      {
-                        options.intervals.map((item) =>
-                          <Select.Item key={item[0]} value={item[0].toString()}>{ item[1] } interval</Select.Item>)
-                      }
-                    </Select.Group>
-                  </Select.Content>
-                </Select.Root>
                 <Select.Root value={options.view.toString()} onValueChange={(e) => onOptionsChange(prev => ({ ...prev, view: parseInt(e) }))}>
                   <Select.Trigger />
                   <Select.Content>

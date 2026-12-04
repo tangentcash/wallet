@@ -48,7 +48,7 @@ export default function ConfigurePage() {
       if (target != null) {
         await RPC.disconnectSocket();
         AppData.reconfigure(null, AppPermission.ReadOnly);
-        if (await AppData.sync()) {
+        if (await AppData.sync(true)) {
           AlertBox.open(AlertType.Info, 'Using ' + target + ' as validator server');
         } else {
           AlertBox.open(AlertType.Warning, 'Validator server connection failed');
@@ -168,7 +168,7 @@ export default function ConfigurePage() {
     setLoadingProps(true);
     await RPC.disconnectSocket();
     AppData.reconfigure(null, AppPermission.Reset);
-    if (await AppData.sync()) {
+    if (await AppData.sync(true)) {
       AlertBox.open(AlertType.Info, 'Network reset: connection re-acquired');
       setValidatorAddress(AppData.props.validator || '');
       setExchangeAddress(AppData.props.exchange || '');;

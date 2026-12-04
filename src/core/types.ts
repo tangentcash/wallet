@@ -2,7 +2,6 @@ import type { SummaryState } from 'tangentsdk/rpc';
 import type { AssetId } from 'tangentsdk/algorithm';
 import type BigNumber from 'bignumber.js';
 
-
 export type ChainInfo = {
   id: string;
   chain: string;
@@ -19,7 +18,10 @@ export type BalanceRecord = {
   contractAddress?: string;
 };
 
-export type AddressEntry = { address: string, tag?: string };
+export type AddressEntry = {
+  address: string,
+  tag?: string
+};
 
 export type AccountAddressRecord = {
   asset: AssetId;
@@ -27,7 +29,10 @@ export type AccountAddressRecord = {
   addresses?: AddressEntry[];
 };
 
-export type TransferTarget = { to: string, value: BigNumber };
+export type TransferTarget = {
+  to: string,
+  value: BigNumber
+};
 
 export type TxRecord = {
   hash: string | null;
@@ -63,7 +68,11 @@ export type ReceiptRecord = {
   relative_gas_use: BigNumber;
 };
 
-export type ActivityEntry = { transaction: TxRecord, receipt?: ReceiptRecord, state?: SummaryState };
+export type ActivityEntry = {
+  transaction: TxRecord,
+  receipt?: ReceiptRecord,
+  state?: SummaryState
+};
 
 export type PreattestationLink = {
   hash: string | number | null;
@@ -91,7 +100,11 @@ export type PreattestationRecord = {
   confirmed_block_height?: number | string;
 };
 
-export type RewardRecord = { asset: AssetId, reward: BigNumber, block_number?: BigNumber };
+export type RewardRecord = {
+  asset: AssetId,
+  reward: BigNumber,
+  block_number?: BigNumber
+};
 
 export type ValidatorRecord = {
   stake: BigNumber | null;

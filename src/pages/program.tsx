@@ -1,6 +1,6 @@
 import { useParams } from "react-router";
 import { useEffectAsync } from "../core/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, Button } from "@radix-ui/themes";
 import { mdiAlertCircleOutline, mdiContentCopy, mdiOpenInNew } from "@mdi/js";
 import { AlertBox, AlertType } from "../components/alert";
@@ -11,12 +11,18 @@ import { AppData } from "../core/app";
 
 export default function ProgramPage() {
   const params = useParams();
-  const [program, setProgram] = useState<{ hashcode: string, storage: string } | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [program, setProgram] = useState<{ hashcode: string, storage: string } | null>((AppData.ssr?.program as { hashcode: string, storage: string } | undefined) ?? null);
+  const [loading, setLoading] = useState(AppData.ssr?.program == null);
   useEffect(() => {
     AppData.setTitle('Program ' + UiUtil.toAddress(program != null ? program.hashcode : params.id || '', 12));
   }, [program, params.id]);
+  const seeded = useRef<boolean>(AppData.ssr?.program != null);
   useEffectAsync(async () => {
+    if (seeded.current) {
+      seeded.current = false;
+      setLoading(false);
+      return;
+    }
     try {
       const id = params.id;
       if (!id)

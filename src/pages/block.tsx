@@ -1,6 +1,6 @@
 import { Link, useNavigate, useParams } from "react-router";
 import { useEffectAsync } from "../core/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { mdiArrowLeftBoldCircleOutline, mdiArrowRightBoldCircleOutline, mdiCubeOutline, mdiListStatus, mdiOpenInNew } from "@mdi/js";
 import { AlertBox, AlertType } from "../components/alert";
@@ -13,14 +13,11 @@ import BigNumber from "bignumber.js";
 
 export default function BlockPage() {
   const params = useParams();
-  const [block, setBlock] = useState<any>(null);
-  const [hasChildBlock, setHasChildBlock] = useState(true);
-  const [timeoutId, setTimeoutId] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
-  useEffect(() => {
-    AppData.setTitle('Block #' + (block != null ? block.number.toString() : params.id), block != null && block.transaction_count != null ? UiUtil.toCount('transaction', block.transaction_count) : null);
-  }, [block, params.id]);
+  const [block, setBlock] = useState<any>(AppData.ssr?.block ?? null);
+  const [hasChildBlock, setHasChildBlock] = useState<boolean>((AppData.ssr?.hasChildBlock as boolean | undefined) ?? true);
+  const [timeoutId, setTimeoutId] = useState<number | null>(null);
+  const [loading, setLoading] = useState<boolean>(AppData.ssr?.block == null);
   const supply = useMemo(() => {
     if (!block)
       return null;
@@ -92,11 +89,25 @@ export default function BlockPage() {
       setTimeoutId(null);
     }
   }, [params.id]);
+  const copy = (text: string, label: string) => {
+    navigator.clipboard.writeText(text);
+    AlertBox.open(AlertType.Info, label + ' copied!');
+  };
+  const gasPercent = (use: BigNumber, limit: number) => (use || new BigNumber(0)).div(limit > 0 ? limit : 1).toNumber() * 100;
+  const seeded = useRef<boolean>(AppData.ssr?.block != null);
   useEffectAsync(async () => {
+    if (seeded.current) {
+      seeded.current = false;
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     await fetchBlock();
     setLoading(false);
   }, [fetchBlock]);
+  useEffect(() => {
+    AppData.setTitle('Block #' + (block != null ? block.number.toString() : params.id), block != null && block.transaction_count != null ? UiUtil.toCount('transaction', block.transaction_count) : null);
+  }, [block, params.id]);
   useEffect(() => {
     return () => {
       if (timeoutId != null) {
@@ -105,23 +116,14 @@ export default function BlockPage() {
     }
   }, [timeoutId]);
 
-  const copy = (text: string, label: string) => {
-    navigator.clipboard.writeText(text);
-    AlertBox.open(AlertType.Info, label + ' copied!');
-  };
-  const gasPercent = (use: BigNumber, limit: number) => (use || new BigNumber(0)).div(limit > 0 ? limit : 1).toNumber() * 100;
-
   if (block != null) {
-    if (!AppData.tip || block.number.gt(AppData.tip))
-      AppData.tip = block.number;
-
     const time = block.evaluation_time.minus(block.generation_time).toNumber();
     const priority: number = block.priority.toNumber();
     const subpriority = priority == 0 && (AppData.tip || new BigNumber(0)).lte(block.number) ? 0 : priority;
     const possibility = 100 * Math.min(1, Math.max(0, (subpriority > 0 ? 0.4 : 0.0) + Math.min(0.55, lerp(0.0, 0.55, subpriority / Chain.policy.PRODUCTION_COMMITTEE))));
     const confirmations = AppData.tip != null ? AppData.tip.minus(block.number).plus(1) : null;
     return (
-      <Box pt="4" pb="8" maxWidth="680px" mx="auto">
+      <Box pt="4" pb="8" maxWidth="680px" mx="auto" className="fx-in">
         <div className="page-head" style={{ marginBottom: 12 }}>
           <div className="page-title num" style={{ fontSize: 20 }}>Block #{ UiUtil.toValue(null, block.number, false, false) }</div>
           <Flex gap="2" align="center">
@@ -243,7 +245,7 @@ export default function BlockPage() {
             {
               block.transactions.map((hash: any, index: number) =>
                 <Link key={hash} to={'/transaction/' + hash} style={{ color: 'inherit', textDecoration: 'none', display: 'block' }}>
-                  <div className="tx-row">
+                  <div className="tx-row fx-in">
                     <span className="tx-ico"><Icon path={mdiCubeOutline} size={1}></Icon></span>
                     <div className="tx-main">
                       <div className="tx-title">Transaction #{ index + 1 }</div>
@@ -271,7 +273,7 @@ export default function BlockPage() {
     )
   } else {
     return (
-      <Box pt="4" pb="8" maxWidth="680px" mx="auto">
+      <Box pt="4" pb="8" maxWidth="680px" mx="auto" className="fx-in">
         <div className="page-head" style={{ marginBottom: 12 }}>
           <div className="page-title num" style={{ fontSize: 20 }}>Block</div>
           <span className="badge warn">PENDING</span>

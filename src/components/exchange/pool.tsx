@@ -15,7 +15,7 @@ import { defaultMakerState } from "./maker";
 import { AppData } from "../../core/app";
 import { AppStorage } from "../../core/storage";
 import { pathOfMaker } from "../../pages/exchange/orderbook";
-import { useEffectAsync } from "../../core/react";
+import { useEffectAsync, useDebouncedEventTick } from "../../core/react";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import BigNumber from "bignumber.js";
 import { toFancyMoney } from "../../core/utils";
@@ -52,9 +52,20 @@ function DlpAmount(props: { label: string, meta?: string, asset: AssetId, value:
 }
 
 
+function useExchangeReady(): number {
+  const [tick, setTick] = useState(Exchange.ready ? 1 : 0);
+  const priceTick = useDebouncedEventTick('update:trade');
+  useEffect(() => {
+    const onReady = () => setTick((v) => v + 1);
+    window.addEventListener('exchange:ready', onReady);
+    return () => window.removeEventListener('exchange:ready', onReady);
+  }, []);
+  return tick + priceTick;
+}
 export function PoolView(props: { item: Pool, open?: boolean, flash?: boolean, readOnly?: boolean }) {
   const item = props.item;
   const concentrated = item.minPrice?.gt(0) && item.maxPrice?.gt(0);
+  const exchangeTick = useExchangeReady();
   const navigate = useNavigate();
   const [expanded, setExpanded] = useState(props.open || false);
   const [rebalancer, setRebalancer] = useState<'cross' | 'isolated'>('cross');
@@ -80,7 +91,7 @@ export function PoolView(props: { item: Pool, open?: boolean, flash?: boolean, r
       liquidity: isolatedLiquidity.plus(revenueLiquidity),
       staleness: staleness
     }
-  }, [item]);
+  }, [item, exchangeTick]);
   const rebalance = useCallback(async (cross: boolean): Promise<BuilderResult[]> => {
     const price = Exchange.priceOf(item.primaryAsset, item.secondaryAsset).close;
     if (!price)
@@ -352,6 +363,7 @@ function toWrapPlan(deposit: BigNumber, target: AssetId, family: PolyAsset[] | n
 
 export function DelegatedPoolView(props: { item: DelegatedPool, assets: Balance[], readOnly?: boolean }) {
   const item = props.item;
+  const exchangeTick = useExchangeReady();
   const [mode, setMode] = useState<'deposit' | 'withdraw'>('deposit');
   const [primaryReserve, setPrimaryReserve] = useState<string>('');
   const [secondaryReserve, setSecondaryReserve] = useState<string>('');
@@ -387,7 +399,7 @@ export function DelegatedPoolView(props: { item: DelegatedPool, assets: Balance[
       initialLiquidity: initialLiquidity,
       currentLiquidity: currentLiquidity
     }
-  }, [item]);
+  }, [item, exchangeTick]);
   const flex = useMemo(() => {
     if (mode != 'withdraw' || exit == 'both')
       return null;

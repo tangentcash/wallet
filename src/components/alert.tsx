@@ -3,8 +3,8 @@ import { mdiAlertCircleOutline, mdiClose, mdiInformationOutline } from '@mdi/js'
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { lerp } from "tangentsdk/ui";
+import { AppData } from "../core/app";
 import Icon from './icon';
-import './alert.css';
 
 const MIN_ALERT_TIME = 8000;
 const MAX_ALERT_TIME = 24000;
@@ -141,7 +141,9 @@ export class AlertBox {
 export function Alert(props: { appearance?: 'light' | 'dark' | 'inherit' }) {
   const [notify, setNotify] = useState(0);
   AlertBox.notify = () => setNotify(notify + 1);
-  
+  if (AppData.isSSR())
+    return null;
+
   return createPortal(
     <Theme appearance={ props.appearance || 'inherit' } accentColor="lime" radius="full">
     <Box position="fixed" bottom="12px" right="8px" style={{ zIndex: 10000 }} id={ 'alert-' + notify }>
