@@ -126,7 +126,7 @@ export class RouteData {
       case 'home': {
         const owner = AppData.props.account;
         if (owner == null || owner.length == 0)
-          return null;
+          return await RouteData.loadHype();
         return RouteData.loadAccountData(owner);
       }
       case 'program': {
@@ -233,9 +233,24 @@ export class RouteData {
           exchange: RouteData.exchangeSnapshot()
         };
       }
+      case 'app':
+        return await RouteData.loadHype();
       default:
         return null;
     }
+  }
+  private static async loadHype(): Promise<Record<string, unknown>> {
+    const [metrics, prices, pairs] = await Promise.all([
+      Exchange.marketMetrics().catch(() => null),
+      Exchange.assetPrices().catch(() => null),
+      Exchange.marketPairs().catch(() => null)
+    ]);
+    return {
+      metrics: metrics ?? null,
+      prices: prices ?? null,
+      pairs: Array.isArray(pairs) ? [...pairs].sort((a, b) => (b.price?.totalLiquidity?.toNumber() ?? 0) - (a.price?.totalLiquidity?.toNumber() ?? 0)).slice(0, 10) : null,
+      swaps: Exchange.amsContract() != null
+    };
   }
   private static tipNumber(): Promise<number> {
     return (async () => {

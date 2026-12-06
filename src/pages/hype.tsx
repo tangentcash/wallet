@@ -14,6 +14,11 @@ import Mainnet from './../configs/mainnet.json';
 
 type Metrics = { accounts: string, actions: string, quantity: string, volume: string };
 type MarketRow = { icon: string, quoteIcon: string, label: string, price: string, change: number, volume: BigNumber, liquidity: BigNumber };
+type NumValue = BigNumber | string | number | null;
+type MetricsRaw = { accounts?: NumValue, actions?: NumValue, quantity?: NumValue, volume?: NumValue };
+type PricesRaw = Record<string, { price?: { close?: NumValue } | null } | null>;
+type PairRaw = { primaryAsset: AssetId | string, secondaryAsset: AssetId | string, price?: { open?: NumValue, close?: NumValue, totalVolume?: NumValue, totalLiquidity?: NumValue } | null };
+type ContractsRaw = { contracts?: { type?: string }[] | null } | null;
 
 const genesisTimeDEX = new Date(1772732892203);
 const blockchains = [
@@ -64,6 +69,68 @@ function priceKey(asset: AssetId): string {
 }
 function assetLabel(asset: AssetId): string {
   return asset.token || asset.chain || 'token';
+}
+function buildMetrics(result: MetricsRaw | null | undefined): Metrics | null {
+  if (result == null)
+    return null;
+  try {
+    return {
+      accounts: toNiceNumber(new BigNumber(result.accounts ?? 0)),
+      actions: toNiceNumber(new BigNumber(result.actions ?? 0)),
+      quantity: toNiceAmount(new BigNumber(new BigNumber(result.quantity ?? 0).toFixed(2))),
+      volume: toNiceAmount(new BigNumber(new BigNumber(result.volume ?? 0).toFixed(2)).dividedBy(Math.max(1, Math.floor(Math.abs(new Date().getTime() - genesisTimeDEX.getTime()) / 86_400_000))))
+    };
+  } catch {
+    return null;
+  }
+}
+function buildPrices(result: PricesRaw | null | undefined): Record<string, number> | null {
+  if (result == null)
+    return null;
+  try {
+    const map: Record<string, number> = { };
+    for (const key in result) {
+      const close = new BigNumber(result[key]?.price?.close || 0);
+      if (close.isFinite() && close.gt(0))
+        map[key] = close.toNumber();
+    }
+    return Object.keys(map).length > 1 ? map : null;
+  } catch {
+    return null;
+  }
+}
+function buildPairs(result: PairRaw[] | null | undefined): MarketRow[] | null {
+  if (result == null)
+    return null;
+  try {
+    const rows: MarketRow[] = result.map((pair) => {
+      const primaryAsset = pair.primaryAsset instanceof AssetId ? pair.primaryAsset : new AssetId(pair.primaryAsset);
+      const secondaryAsset = pair.secondaryAsset instanceof AssetId ? pair.secondaryAsset : new AssetId(pair.secondaryAsset);
+      const primary = primaryAsset.token || primaryAsset.chain || '';
+      const secondary = secondaryAsset.token || secondaryAsset.chain || '';
+      const close = new BigNumber(pair.price?.close ?? 0);
+      const open = new BigNumber(pair.price?.open ?? 0);
+      return {
+        icon: primary.toLowerCase(),
+        quoteIcon: secondary.toLowerCase(),
+        label: `${primary} / ${secondary}`,
+        price: toNiceRate(close),
+        change: open.gt(0) ? close.minus(open).dividedBy(open).times(100).toNumber() : 0,
+        volume: new BigNumber(pair.price?.totalVolume || 0),
+        liquidity: new BigNumber(pair.price?.totalLiquidity || 0)
+      };
+    });
+    return rows.length > 0 ? rows.sort((a, b) => b.liquidity.minus(a.liquidity).toNumber()).slice(0, 5) : null;
+  } catch {
+    return null;
+  }
+}
+function buildSwaps(result: ContractsRaw): boolean {
+  try {
+    return result?.contracts?.find((v) => v.type == 'ams') != null;
+  } catch {
+    return false;
+  }
 }
 
 function BookingWidget(props: { prices: Record<string, number> | null }) {
@@ -116,16 +183,18 @@ function BookingWidget(props: { prices: Record<string, number> | null }) {
     </div>
   );
 }
-
 export default function HypePage() {
-  const [metrics, setMetrics] = useState<Metrics | null>(null);
-  const [prices, setPrices] = useState<Record<string, number> | null>(null);
-  const [pairs, setPairs] = useState<MarketRow[] | null>(null);
-  const [swaps, setSwaps] = useState<boolean>(false);
+  const ssr = AppData.ssr != null && 'swaps' in AppData.ssr ? AppData.ssr : null;
+  const [metrics, setMetrics] = useState<Metrics | null>(() => buildMetrics(ssr?.metrics as MetricsRaw | null | undefined));
+  const [prices, setPrices] = useState<Record<string, number> | null>(() => buildPrices(ssr?.prices as PricesRaw | null | undefined));
+  const [pairs, setPairs] = useState<MarketRow[] | null>(() => buildPairs(ssr?.pairs as PairRaw[] | null | undefined));
+  const [swaps, setSwaps] = useState<boolean>(() => ssr?.swaps === true);
   const [dark, setDark] = useState(AppData.props.appearance == 'dark');
   const maxVolume = pairs != null && pairs.length > 0 ? pairs[0].liquidity : null;
   const barWidth = (row: MarketRow) => maxVolume == null || maxVolume.lte(0) ? 4 : Math.max(4, Math.round(100 * Math.sqrt(Math.min(1, row.liquidity.dividedBy(maxVolume).toNumber()))));
   useEffectAsync(async () => {
+    if (ssr != null && (metrics != null || prices != null || pairs != null))
+      return;
     const exchangeUrl = 'https://' + Mainnet.exchangeUrl;
     const [loadedMetrics, loadedPrices, loadedPairs, loadedAssets] = await Promise.all([
       fetch(`${exchangeUrl}/market/metrics`).then((r) => r.json()).catch(() => null),
@@ -133,62 +202,10 @@ export default function HypePage() {
       fetch(`${exchangeUrl}/market/pairs`).then((r) => r.json()).catch(() => null),
       fetch(`${exchangeUrl}/assets`).then((r) => r.json()).catch(() => null)
     ]);
-    if (loadedMetrics != null && loadedMetrics.result != null) {
-      try {
-        setMetrics({
-          accounts: toNiceNumber(new BigNumber(loadedMetrics.result.accounts)),
-          actions: toNiceNumber(new BigNumber(loadedMetrics.result.actions)),
-          quantity: toNiceAmount(new BigNumber(new BigNumber(loadedMetrics.result.quantity).toFixed(2))),
-          volume: toNiceAmount(new BigNumber(new BigNumber(loadedMetrics.result.volume).toFixed(2)).dividedBy(Math.max(1, Math.floor(Math.abs(new Date().getTime() - genesisTimeDEX.getTime()) / 86_400_000))))
-        });
-      } catch {
-        setMetrics(null);
-      }
-    }
-    if (loadedPrices != null && loadedPrices.result != null) {
-      try {
-        const map: Record<string, number> = { };
-        for (const key in loadedPrices.result) {
-          const close = new BigNumber(loadedPrices.result[key]?.price?.close || null);
-          if (close != null && close.isFinite() && close.gt(0))
-            map[key] = close.toNumber();
-        }
-        setPrices(Object.keys(map).length > 1 ? map : null);
-      } catch {
-        setPrices(null);
-      }
-    }
-    if (loadedPairs != null && loadedPairs.result != null) {
-      try {
-        const rows: MarketRow[] = loadedPairs.result.map((pair: any) => {
-          const primaryAsset = new AssetId(pair.primaryAsset);
-          const secondaryAsset = new AssetId(pair.secondaryAsset);
-          const primary = primaryAsset.token || primaryAsset.chain || '';
-          const secondary = secondaryAsset.token || secondaryAsset.chain || '';
-          const close = new BigNumber(pair.price.close ?? 0);
-          const open = new BigNumber(pair.price.open ?? 0);
-          return {
-            icon: primary.toLowerCase(),
-            quoteIcon: secondary.toLowerCase(),
-            label: `${primary} / ${secondary}`,
-            price: toNiceRate(close),
-            change: open.gt(0) ? close.minus(open).dividedBy(open).times(100).toNumber() : 0,
-            volume: new BigNumber(pair.price.totalVolume || 0),
-            liquidity: new BigNumber(pair.price.totalLiquidity || 0)
-          };
-        });
-        setPairs(rows.length > 0 ? rows.sort((a, b) => b.liquidity.minus(a.liquidity).toNumber()).slice(0, 5) : null);
-      } catch {
-        setPairs(null);
-      }
-    }
-    if (loadedAssets != null && loadedAssets.result != null) {
-      try {
-        setSwaps(loadedAssets.result.contracts.find((v: any) => v.type == 'ams') != null);
-      } catch {
-        setSwaps(false);
-      }
-    }
+    setMetrics(buildMetrics(loadedMetrics?.result));
+    setPrices(buildPrices(loadedPrices?.result));
+    setPairs(buildPairs(loadedPairs?.result));
+    setSwaps(swaps || buildSwaps(loadedAssets?.result));
   }, []); 
   useEffect(() => {
     AppData.setTitle();

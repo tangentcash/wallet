@@ -126,7 +126,7 @@ function main(): void {
   if (!staticOnly) {
     pool.start().then(() => {
       console.log('[ssr] render pool ready (%d workers, keep-alive %dm)', config.workers, Math.round(KEEP_ALIVE_MS / 60000));
-      for (const warm of ['/explorer', '/markets'])
+      for (const warm of ['/explorer', '/markets', '/app'])
         pool.render({ path: warm, account: '', quote: '' }).then((r) => console.log('[ssr] warmed %s route=%s %dms', warm, r.route, r.ms)).catch(() => { });
     }).catch((error: unknown) => {
       console.error('[ssr] render pool init failed: %s', String((error as Error | null)?.stack || error));
