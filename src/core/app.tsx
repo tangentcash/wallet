@@ -314,7 +314,6 @@ export class AppData {
     const tip = typeof seed == 'number' || typeof seed == 'string' ? new BigNumber(seed) : BigNumber.isBigNumber(seed) ? seed : null;
     this.tip = tip != null && tip.isFinite() ? tip : null;
   }
-
   private static verifyAccount(top: [WalletType, string | string[]]): boolean {
     return top != null && Array.isArray(top) && top.length == 2 && typeof top[0] == 'string' && (Array.isArray(top[1]) || typeof top[1] == 'string');
   }
@@ -871,9 +870,7 @@ export class AppData {
 }
 
 const PAGE_LOADERS = {
-  restore: () => import("./../pages/restore"),
   explorer: () => import("./../pages/explorer"),
-  hype: () => import("./../pages/hype"),
   legal: () => import("./../pages/legal"),
   error: () => import("./../pages/error"),
   configure: () => import("./../pages/configure"),
@@ -897,7 +894,7 @@ export async function useSsrPages(): Promise<void> {
 }
 export function Page(props: { id: string }): ReactNode {
   if (props.id == 'home')
-    return AppData.isWalletExists() ? <Page id="account" /> : (AppData.isApp() ? <Page id="restore" /> : <Page id="hype" />);
+    return AppData.isWalletExists() ? <Page id="account" /> : (AppData.isApp() ? <Page id="interaction" /> : <Page id="swaps" />);
 
   if (AppData.isSSR())
     return SSR_PAGES[props.id] ?? null;
@@ -939,8 +936,6 @@ export function App(props?: { location?: string }): ReactNode {
       <Route path="/transaction/:id" element={<Page id="transaction" />} />
       <Route path="/program/:id" element={<Page id="program" />} />
       <Route path="/account/:id" element={<Page id="account" />} />
-      <Route path="/restore" element={<Page id="restore" />} />
-      <Route path="/app" element={<Page id="hype" />} />
       <Route path="/legal" element={<Page id="legal" />} />
       <Route path="/market/:orderbook" element={<Page id="orderbook" />} />
       <Route path="/markets/:account?" element={<Page id="markets" />} />

@@ -1,7 +1,7 @@
 import { Box, Button, Dialog, Flex, SegmentedControl, Select, Spinner, Text, TextField, Tooltip } from "@radix-ui/themes";
-import { mdiArrowLeft, mdiArrowRight, mdiBankOutline, mdiChartTimelineVariant, mdiChevronDown, mdiContentCopy, mdiEyeOutline, mdiListBoxOutline, mdiLockOutline, mdiPlus, mdiRefresh, mdiSwapVertical, mdiWalletOutline } from "@mdi/js";
+import { mdiArrowLeft, mdiArrowRight, mdiBankOutline, mdiChartTimelineVariant, mdiChevronDown, mdiLockOutline, mdiListBoxOutline, mdiPlus, mdiRefresh, mdiSwapVertical, mdiWalletOutline } from "@mdi/js";
 import Icon from "../../components/icon";
-import { AssetId, ByteUtil, Signing } from "tangentsdk/algorithm";
+import { AssetId, ByteUtil } from "tangentsdk/algorithm";
 import { UiUtil } from 'tangentsdk/ui';
 import { Whitelist } from 'tangentsdk/whitelist';
 import { Assetlist } from 'tangentsdk/assetlist';
@@ -22,7 +22,7 @@ import BigNumber from "bignumber.js";
 import OrderView from "../../components/exchange/order";
 import InfiniteScroll from "react-infinite-scroll-component";
 import AssetSelector from "../../components/exchange/selector";
-import AddressAvatar from "../../components/avatar";
+import WalletHead from "../../components/wallet-head";
 import { toFancyMoney, toChainAssetSymbol, toFancyMoneyChain } from "../../core/utils";
 
 type SwapState = {
@@ -698,10 +698,10 @@ function MarketRouter(props: {
   return (
     <Box>
       <div className="card-head" style={{ margin: '4px 2px 10px' }}>
-        <div className="card-title">Simple DEX</div>
+        <div className="card-title">Direct DEX</div>
         {
           Exchange.amsContract() &&
-          <Link to="/swaps" target="_blank" rel="noopener" className="settled-toggle" style={{ textDecoration: 'none' }}>Cross-chain DEX<Icon path={mdiArrowRight} size={0.7}></Icon></Link>
+          <Link to="/swaps" className="settled-toggle" style={{ textDecoration: 'none', color: 'var(--lime-11)' }}>Cross-chain DEX<Icon path={mdiArrowRight} size={0.7}></Icon></Link>
         }
       </div>
       <div className="swap-box">
@@ -1239,12 +1239,8 @@ export default function PortfolioPage() {
   const ownerAddress = AppData.getWalletAddress();
   const baseAddress = params.account || ownerAddress || null;
   const readOnly = baseAddress != ownerAddress;
-  const searchInput = useRef<HTMLInputElement | null>(null);
-  const navigate = useNavigate();
-  const [displayAsset, setDisplayAsset] = useState<string>(Exchange.equityAsset.chain || '');
   const [search, setSearch] = useSearchParams();
   const [viewPull, setViewPull] = useState(0);
-  const [query, setQuery] = useState('');
   const [assets, setAssets] = useState<CachedBalance[]>(((AppData.ssr?.balances as CachedBalance[] | null | undefined) ?? []).map((x) => ({ ...x, cached: false })));
   const [viewer, setViewer] = useState<'market-pairs' | 'market-router' | 'market-pools' | 'market-delegated-pools' | 'wallet'>(() => {
     const view = search.get('view');
@@ -1254,7 +1250,6 @@ export default function PortfolioPage() {
       return 'wallet';
     return 'market-pairs';
   });
-  const [searching, setSearching] = useState(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [todayProfits, setTodayProfits] = useState(true);
   const [settled, setSettled] = useState(() => {
@@ -1470,7 +1465,6 @@ export default function PortfolioPage() {
   }, [viewer, params.account, readOnly, settled, historic, viewPull]);
   useEffectAsync(async () => {
     await Exchange.connectSocket();
-    setDisplayAsset(Exchange.equityAsset.chain || '');
   }, []);
   useEffect(() => {
     const view = search.get('view');
@@ -1538,68 +1532,29 @@ export default function PortfolioPage() {
       setSearch({ view: 'market-pairs' });
   }, [setSearch]);
   const equityAssets = useMemo(() => Exchange.getEquityAssets().slice().sort((a, b) => a[1].localeCompare(b[1])), []);
-  const displayAssetName = useMemo(() => {
-    const entry = equityAssets.find(([symbol]) => symbol == displayAsset);
-    return entry ? entry[1] + ' (' + entry[0] + ')' : (displayAsset || 'Unknown');
-  }, [displayAsset, equityAssets]);
+  const [displayAsset, setDisplayAsset] = useState<string>(Exchange.equityAsset.chain || '');
+  useEffectAsync(async () => {
+    await Exchange.connectSocket();
+    setDisplayAsset(Exchange.equityAsset.chain || '');
+  }, []);
   return (
     <Box pt="2" minWidth="285px" maxWidth="680px" mx="auto" pb="2">
       <Box>
-        <div className="page-head">
-          <Dialog.Root onOpenChange={(opened) => {
-            setSearching(opened)
-            setQuery('');
-          }} open={searching}>
-            <Dialog.Trigger>
-              <button className="acct-chip" style={{ border: 0 }}>
-                <span className={'avatar' + (readOnly || !AppData.hasWalletSecretKey() ? ' watch' : '')}>
-                  { (!readOnly && AppData.hasWalletSecretKey()) ? <AddressAvatar address={ownerAddress || ''} size="1" style={{ width: '100%', height: '100%' }}></AddressAvatar> : <Icon path={mdiEyeOutline} size={0.62}></Icon> }
-                </span>
-                <span className="mono">{ UiUtil.toAddress(baseAddress || undefined, 6) }</span>
-                <Icon path={mdiChevronDown} size={0.7} style={{ color: 'var(--text-2)' }}></Icon>
-              </button>
-            </Dialog.Trigger>
-            <Dialog.Content className="sheet-content" maxWidth="450px">
-              <form action="">
-                <Dialog.Title style={{ fontWeight: 750, fontSize: 16, margin: '0 0 12px', color: 'var(--text)' }}>Look up an account</Dialog.Title>
-                <div className="search" style={{ height: 44 }}>
-                  <Icon path={mdiMagnify} size={0.85}></Icon>
-                  <input placeholder="Account address" value={query} onChange={(e) => setQuery(e.target.value)} readOnly={loading} ref={searchInput} />
-                </div>
-                <Button className="btn-brand btn-block" style={{ marginTop: 14, height: 46, borderRadius: 'var(--r-md)', fontWeight: 700, fontSize: 15 }} type="submit" disabled={!query.trim().length || !Signing.verifyAddress(query.trim())} onClick={(e) => {
-                  e.preventDefault();
-                  navigate(`/markets/${query.trim()}?view=wallet`);
-                  setSearching(false);
-                }}>Search</Button>
-              </form>
-              <Button className="btn-soft btn-block" style={{ marginTop: 14, height: 44, borderRadius: 'var(--r-md)', fontWeight: 700, fontSize: 14 }} disabled={!baseAddress} onClick={() => {
-                navigator.clipboard.writeText(baseAddress || '');
-                AlertBox.open(AlertType.Info, 'Address copied!');
-              }}><Icon path={mdiContentCopy} size={0.8}></Icon>Copy address</Button>
-            <div style={{ borderTop: '1px solid var(--line)', marginTop: 16, paddingTop: 14 }}>
-              <div className="menu-cap" style={{ padding: '0 0 8px' }}>Display asset</div>
-              <Select.Root value={displayAsset} onValueChange={async (symbol) => {
-                if (!Exchange.setEquityAsset(AssetId.fromHandle(symbol)))
-                  return;
-                setDisplayAsset(symbol);
-                try {
-                  await Exchange.connectSocket();
-                } finally {
-                  setDisplayAsset(Exchange.equityAsset.chain || symbol);
-                }
-              }} size="3">
-                <Select.Trigger style={{ width: '100%' }} placeholder="Unknown">{ displayAssetName }</Select.Trigger>
-                <Select.Content position="popper" side="bottom">
-                  <Select.Group>
-                    <Select.Label>Display currency</Select.Label>
-                    { equityAssets.map(([symbol, name]) => <Select.Item key={symbol} value={symbol}>{ name }<Text size="1" color="gray" style={{ marginLeft: 6 }}>{ symbol }</Text></Select.Item>) }
-                  </Select.Group>
-                </Select.Content>
-              </Select.Root>
-            </div>
-            </Dialog.Content>
-          </Dialog.Root>
-        </div>
+        <WalletHead address={baseAddress} self={!readOnly} search="market" equity={{
+          assets: equityAssets,
+          current: displayAsset,
+          onSelect: async (symbol) => {
+            if (!Exchange.setEquityAsset(AssetId.fromHandle(symbol)))
+              return;
+
+            setDisplayAsset(symbol);
+            try {
+              await Exchange.connectSocket();
+            } finally {
+              setDisplayAsset(Exchange.equityAsset.chain || symbol);
+            }
+          }
+        }} />
       </Box>
       <Box>
         <WalletNavigator address={baseAddress} available={viewer == 'wallet' ? availableOnly : false} readOnly={readOnly} todayProfits={todayProfits} initialAssets={(AppData.ssr?.balances as CachedBalance[] | null | undefined) ?? null} onTodayProfitsChange={setTodayProfits} onSync={() => setViewPull((prev) => prev + 1)} onAssetsChange={(value: CachedBalance[] | ((prev: CachedBalance[]) => CachedBalance[])) => { setAssets(value); setAssetsReady(true); }} onBalancesSettled={() => setBalancesSettled(true)}></WalletNavigator>

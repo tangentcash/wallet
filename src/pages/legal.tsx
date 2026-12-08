@@ -1,9 +1,14 @@
 import { Box, Heading, Separator, Table, Tabs, Text } from "@radix-ui/themes";
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 import { AppData } from "../core/app";
 
 export default function LegalPage() {
-  const [state, setState] = useState<'terms-of-use' | 'privacy-policy'>('terms-of-use');
+  const [search] = useSearchParams();
+  const [state, setState] = useState<'terms-of-use' | 'privacy-policy'>(search.get('view') == 'privacy' ? 'privacy-policy' : 'terms-of-use');
+  useEffect(() => {
+    setState(search.get('view') == 'privacy' ? 'privacy-policy' : 'terms-of-use');
+  }, [search]);
   useEffect(() => {
     AppData.setTitle(state == 'privacy-policy' ? 'Privacy policy' : 'Terms of use');
   }, [state]);

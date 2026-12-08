@@ -2,8 +2,9 @@ import { mdiAlertCircleOutline, mdiArrowLeft, mdiCheckBold, mdiCodeJson, mdiMinu
 import { Box, Button, Callout, Checkbox, DropdownMenu, Flex, Heading, IconButton, Progress, SegmentedControl, Select, Spinner, Switch, Text, TextField, Tooltip } from "@radix-ui/themes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEffectAsync } from "../core/react";
-import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { AlertBox, AlertType } from "../components/alert";
+import WalletGate from "../components/gate";
 import { AssetId, ByteUtil, Chain, Signing, Uint256, Hashsig, Pubkeyhash, Pubkey, Seckey, Pow256 } from "tangentsdk/algorithm";
 import { SummaryState, EventResolver, RPC, TransactionOutput } from "tangentsdk/rpc";
 import { Whitelist } from "tangentsdk/whitelist";
@@ -142,7 +143,6 @@ function toSimpleTransaction(input: any): Record<string, any> {
 }
 
 export default function InteractionPage() {
-  const location = useLocation();
   const ownerAddress = AppData.getWalletAddress() || '';
   const [query] = useSearchParams();
   const [assets, setAssets] = useState<any[]>([]);
@@ -1023,7 +1023,7 @@ export default function InteractionPage() {
   }, [params.type, asset, assets]);
 
   if (!AppData.isWalletReady()) {
-    return <Navigate replace={true} to={`/restore?to=${encodeURIComponent(location.pathname + location.search)}`} state={{ from: `${location.pathname}${location.search}` }} />;
+    return <WalletGate onDone={() => {}} />;
   }
 
   if (sent != null) {

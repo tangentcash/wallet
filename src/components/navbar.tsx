@@ -14,27 +14,16 @@ type Route = {
 };
 
 const inclusions: Route[] = [
-  { path: ['/', '/explorer', '/block', '/transaction', '/account', '/program'], name: 'Hub', tip: 'Account & Blockchain', icon: mdiSquareRoundedBadgeOutline },
+  { path: ['/', '/explorer', '/block', '/transaction', '/account', '/program', '/swaps'], name: 'Hub', tip: 'Account & Blockchain', icon: mdiSquareRoundedBadgeOutline },
   { path: ['/markets', '/market'], name: 'Dex', tip: 'Trade & Analyze', icon: mdiRulerSquareCompass, nested: true },
-  { path: ['/interaction', '/restore'], name: 'Pay', tip: 'Pay & Interact', icon: mdiContactlessPaymentCircleOutline, disabled: (path: string) => path.startsWith('/restore') && !AppData.isWalletReady() },
-  { path: ['/configure', '/legal', '/app'], name: 'App', tip: 'Info & Settings', icon: mdiDotsCircle }
-];
-const exclusions: string[] = [
-  '/',
-  '/swaps'
+  { path: ['/interaction'], name: 'Pay', tip: 'Pay & Interact', icon: mdiContactlessPaymentCircleOutline },
+  { path: ['/configure', '/legal'], name: 'App', tip: 'Info & Settings', icon: mdiDotsCircle }
 ];
 
 export function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
   const routes = useMemo((): (Route & { selected: boolean, inner: boolean })[] | null => {
-    for (let i = 0; i < exclusions.length; i++) {
-      const exclusion = exclusions[i];
-      if (exclusion.length == 1 ? location.pathname == '/' && !AppData.isWalletExists() : location.pathname.startsWith(exclusion)) {
-        return null;
-      }
-    }
-
     const toLongestString = (x: string[]) => {
       let target = '';
       for (let i = 0; i < x.length; i++) {

@@ -5,8 +5,9 @@ import { Stream, Viewable } from 'tangentsdk/serialization';
 import { UiUtil } from 'tangentsdk/ui';
 import { Assetlist } from 'tangentsdk/assetlist';
 import { toAddressVariant } from '../../components/address';
-import { mdiAlertCircleOutline, mdiArrowRight, mdiCheck, mdiCheckDecagram, mdiClockOutline, mdiCloudUpload, mdiCog, mdiContentCopy, mdiContactlessPayment, mdiHistory, mdiLockOutline, mdiOpenInNew, mdiPlus, mdiProgressDownload, mdiSwapVertical, mdiSquareRoundedBadge } from '@mdi/js';
-import { Button, Dialog, Select, Text } from '@radix-ui/themes';
+import WalletHead from '../../components/wallet-head';
+import { mdiAlertCircleOutline, mdiArrowRight, mdiCheck, mdiCheckDecagram, mdiClockOutline, mdiCloudUpload, mdiCog, mdiContentCopy, mdiContactlessPayment, mdiHistory, mdiLockOutline, mdiOpenInNew, mdiProgressDownload, mdiSwapVertical } from '@mdi/js';
+import { Button, Dialog, Select } from '@radix-ui/themes';
 import { AlertBox, AlertType } from '../../components/alert';
 import { Booking, BridgeQuote, SwapPreview, SwapLeg, SendQuota, Exchange } from '../../core/exchange';
 import { BigStorage } from '../../core/storage';
@@ -475,7 +476,7 @@ function SwapHistory() {
   };
   return <div className="ams-hist fx-in">
     <div className="ams-hist-head"><Icon path={mdiHistory} size={0.8}></Icon>{mode == 'mine' ? 'My swaps' : 'Recent swaps'}<span className="ams-hist-switch"><button className={'ams-hist-seg' + (mode == 'all' ? ' on' : '')} onClick={() => setMode('all')}>All</button><button className={'ams-hist-seg' + (mode == 'mine' ? ' on' : '')} onClick={() => setMode('mine')}>Mine</button></span></div>
-    <InfiniteScroll dataLength={rows.length} hasMore={more} next={find} loader={<div className="dim tiny" style={{ padding: '10px 14px' }}>loading more…</div>}>
+    <InfiniteScroll dataLength={rows.length} hasMore={more} next={find} loader={<div className="dim tiny" style={{ padding: '10px 14px' }}>Loading more…</div>}>
       {loaded && rows.length < 1 ? <div className="ams-hist-empty fx-in">{mode == 'mine' ? 'No swaps found for this wallet yet' : 'No completed swaps on this DEX yet'}</div> : null}
       <div style={{ display: 'flex', flexDirection: 'column', overflowX: 'clip' }}>
         {rows.map((row) => {
@@ -1367,41 +1368,24 @@ function Respend({ booking, context, sequencer, onDone, onError }: {
     <Button className="btn-brand btn-cta btn-block" color="jade" disabled={context == null || submitting || addressError != null || booking.broadcastHash == null} onClick={retry}>{retryLabel()}</Button>
   </div>;
 }
-function AmsNav() {
-  const navigate = useNavigate();
-  const params = useParams();
-  const concrete = params.booking != null && params.booking.length > 0;
-  const [displayAsset, setDisplayAsset] = useState<string>(Exchange.equityAsset.chain || '');
+function AmsHeader() {
+  const equity = useEquity();
   const equityAssets = useMemo(() => Exchange.getEquityAssets().slice().sort((a, b) => a[1].localeCompare(b[1])), []);
-  useEffectAsync(async () => {
-    await Exchange.connectSocket(false);
-    setDisplayAsset(Exchange.equityAsset.chain || '');
-    window.dispatchEvent(new CustomEvent('ams:display-asset'));
-  }, []);
-
-  return <div className="ams-nav">
-    <button className="ams-nav-back" onClick={() => navigate(concrete ? '/swaps' : '/')}><Icon path={concrete ? mdiPlus : mdiSquareRoundedBadge} size={0.75} style={{ transform: 'translateY(1px)' }}></Icon>{concrete ? 'New swap' : 'DeFi'}</button>
-    <Select.Root value={displayAsset} onValueChange={async (symbol) => {
+  return <WalletHead address={AppData.getWalletAddress()} self={true} search="explorer" equity={{
+    assets: equityAssets,
+    current: equity,
+    onSelect: async (symbol) => {
       if (!Exchange.setEquityAsset(AssetId.fromHandle(symbol)))
         return;
-      setDisplayAsset(symbol);
+
       window.dispatchEvent(new CustomEvent('ams:display-asset'));
       try {
         await Exchange.connectSocket(false);
       } finally {
-        setDisplayAsset(Exchange.equityAsset.chain || symbol);
         window.dispatchEvent(new CustomEvent('ams:display-asset'));
       }
-    }} size="1">
-      <Select.Trigger className="ams-nav-select" placeholder="Unknown">{displayAsset || 'Unknown'}</Select.Trigger>
-      <Select.Content position="popper" side="bottom">
-        <Select.Group>
-          <Select.Label>Display currency</Select.Label>
-          {equityAssets.map(([symbol, name]) => <Select.Item key={symbol} value={symbol}>{name}<Text size="1" color="gray" style={{ marginLeft: 6 }}>{symbol}</Text></Select.Item>)}
-        </Select.Group>
-      </Select.Content>
-    </Select.Root>
-  </div>;
+    }
+  }} />;
 }
 export default function SwapsPage() {
   const params = useParams();
@@ -1599,18 +1583,18 @@ export default function SwapsPage() {
   }, [loading]);
 
   if (params.booking == null || params.booking.length < 1) {
-    return <div className="ams-app"><AmsNav /><NewSwap /></div>;
+    return <div className="ams-app"><AmsHeader /><NewSwap /></div>;
   } else if (target == null) {
-    return <div className="ams-app"><AmsNav />
+    return <div className="ams-app"><AmsHeader />
       <div className="ams-empty fx-in">
         <div className="ams-empty-title">Malformed swap link</div>
         <div className="ams-empty-body">This swap link does not encode a valid booking (asset and amount).</div>
       </div>
     </div>;
   } else if (loading) {
-    return <div className="ams-app"><AmsNav /><div className="card dim">loading booking…</div></div>;
+    return <div className="ams-app"><AmsHeader /><div className="card dim">Loading booking…</div></div>;
   } else if (booking === null) {
-    return <div className="ams-app"><AmsNav />{stale
+    return <div className="ams-app"><AmsHeader />{stale
       ? <div className="ams-empty fx-in">
         <div className="ams-empty-title">Booking not found</div>
         <div className="ams-empty-body">No swap booking exists for {amount} {symbolOf(asset)}{error != null ? ` (${error})` : ''}.</div>
@@ -1634,7 +1618,7 @@ export default function SwapsPage() {
     ? <span className="copyable" title={booking.proofTransactionId} onClick={() => { navigator.clipboard.writeText(booking.proofTransactionId ?? ''); AlertBox.open(AlertType.Info, 'Proof id copied!') }}>{UiUtil.toAddress(booking.proofTransactionId)}</span>
     : <span className="dim mono">—</span>;
   const copySwapId = () => { navigator.clipboard.writeText(swapId); AlertBox.open(AlertType.Info, 'Swap id copied!'); };
-  return <div className="ams-app"><AmsNav /><div className="ams-booking fx-in">
+  return <div className="ams-app"><AmsHeader /><div className="ams-booking fx-in">
     <div className="card">
       <div style={{ textAlign: 'center' }}>
         <div className="ams-title"><span className="dim">Swapping</span> {toFancyMoney(null, booking.amount)} <span className="dim">{symbolOf(asset)}</span></div>

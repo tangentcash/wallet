@@ -113,7 +113,7 @@ function wrapShell(shell: string, inner: string, forBot: boolean): string {
   if (!html.includes(inner))
     html = html.replace(/<\/head>/, inner + '</head>');
 
-  const bypass = '<style id="fx-bypass">.fx-in{animation:none !important}</style>';
+  const bypass = '<style id="fx-bypass">.fx-in,.gate-view{animation:none !important}</style>';
   if (!html.includes('fx-bypass'))
     html = html.includes('<head>') ? html.replace('<head>', '<head>' + bypass) : html.replace(/<html[^>]*>/, (m) => m + bypass);
 
@@ -126,7 +126,7 @@ function main(): void {
   if (!staticOnly) {
     pool.start().then(() => {
       console.log('[ssr] render pool ready (%d workers, keep-alive %dm)', config.workers, Math.round(KEEP_ALIVE_MS / 60000));
-      for (const warm of ['/explorer', '/markets', '/app'])
+      for (const warm of ['/', '/explorer', '/markets'])
         pool.render({ path: warm, account: '', quote: '' }).then((r) => console.log('[ssr] warmed %s route=%s %dms', warm, r.route, r.ms)).catch(() => { });
     }).catch((error: unknown) => {
       console.error('[ssr] render pool init failed: %s', String((error as Error | null)?.stack || error));

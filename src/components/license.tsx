@@ -1,12 +1,11 @@
 import { Box, Flex, IconButton, Text } from "@radix-ui/themes";
 import { AppData } from "../core/app";
-import { mdiDownload, mdiEmail } from "@mdi/js";
+import { mdiEmail } from "@mdi/js";
 import { CSSProperties } from "react";
-import { Link } from "react-router";
 import Icon from "./icon";
 import { AlertBox, AlertType } from "./alert";
 
-export default function License(props: { style?: CSSProperties, app?: boolean, title?: boolean, size?: number }) {
+export default function License(props: { style?: CSSProperties, title?: boolean, size?: number }) {
   const size = props.size || 38;
   const glyph = size < 34 ? 0.9 : 0.975;
   return (
@@ -18,14 +17,6 @@ export default function License(props: { style?: CSSProperties, app?: boolean, t
         </Flex>
       }
       <Flex align="center" justify="center" wrap="wrap" px="4" style={{ gap: 14 }}>
-        {
-          props.app &&
-          <Link to="/app">
-            <IconButton variant="solid" size="3" style={{ width: size + 'px', height: size + 'px' }}>
-              <Icon path={mdiDownload} size={glyph}></Icon>
-            </IconButton>
-          </Link>
-        }
         <a href="mailto:devs@tangent.cash">
           <IconButton variant="solid" color="indigo" size="3" style={{ width: size + 'px', height: size + 'px' }} onClick={() => {
             navigator.clipboard.writeText('devs@tangent.cash');

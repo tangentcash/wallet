@@ -1,4 +1,4 @@
-import { mdiChevronDown, mdiChevronRight, mdiDeleteOutline, mdiDownload, mdiInformationOutline, mdiLockOutline, mdiPlus, mdiRefresh, mdiWeatherNight, mdiWeatherSunny } from "@mdi/js";
+import { mdiChevronDown, mdiChevronRight, mdiDeleteOutline, mdiDownload, mdiInformationOutline, mdiLockOutline, mdiPlus, mdiRefresh, mdiScaleBalance, mdiWeatherNight, mdiWeatherSunny } from "@mdi/js";
 import { AlertDialog, Box, Button, DropdownMenu, Flex, Switch, TextField, Tooltip } from "@radix-ui/themes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertBox, AlertType } from "../components/alert";
@@ -6,7 +6,7 @@ import { AppData, AppPermission, ConnectionState } from "../core/app";
 import { ByteUtil, Signing } from "tangentsdk/algorithm";
 import { RPC } from "tangentsdk/rpc";
 import { UiUtil } from "tangentsdk/ui";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { useEffectAsync } from "../core/react";
 import Icon from "../components/icon";
 import License from "../components/license";
@@ -89,7 +89,7 @@ export default function ConfigurePage() {
   }, [loadingProps]);
   const exportWallet = useCallback(async (type: 'wallet' | 'mnemonic' | 'secretkey' | 'publickey' | 'address') => {
     if (!AppData.isWalletReady() && type != 'address') {
-      navigate(`/restore?to=${encodeURIComponent('/configure')}`);
+      navigate(`/interaction?to=${encodeURIComponent('/configure')}`);
       return;
     }
     switch (type) {
@@ -232,11 +232,11 @@ export default function ConfigurePage() {
                   )
                 }
                 <DropdownMenu.Separator></DropdownMenu.Separator>
-                <DropdownMenu.Item onClick={() => navigate(`/restore?add=1&to=${encodeURIComponent('/configure')}`)}>Add wallet</DropdownMenu.Item>
+                <DropdownMenu.Item onClick={() => navigate(`/interaction?add=1&to=${encodeURIComponent('/configure')}`)}>Add wallet</DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Root>
           ) : (
-            <button className="srow" onClick={() => navigate(`/restore?to=${encodeURIComponent('/configure')}`)}>
+            <button className="srow" onClick={() => navigate(`/interaction?to=${encodeURIComponent('/configure')}`)}>
               <span className="ic" style={{ overflow: 'hidden' }}>{ AppData.isWalletExists() ? <AddressAvatar address={address || ''} size="1" style={{ width: '100%', height: '100%' }}></AddressAvatar> : <Icon path={mdiPlus} size={0.95}></Icon> }</span>
               <span className="t"><b>{ AppData.isWalletExists() ? 'Switch wallet' : 'Add a wallet' }</b><span>{ AppData.isWalletExists() ? 'Unlock to switch or add wallets' : 'Create or import to get started' }</span></span>
               <span className="go"><Icon path={mdiChevronRight} size={0.8}></Icon></span>
@@ -351,10 +351,26 @@ export default function ConfigurePage() {
             }}>Clear cache</DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Root>
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger>
+            <button className="srow">
+              <span className="ic"><Icon path={mdiScaleBalance} size={0.95}></Icon></span>
+              <span className="t"><b>Legal & documentation</b><span>Terms · privacy · guides</span></span>
+              <span className="go"><Icon path={mdiChevronRight} size={0.8}></Icon></span>
+            </button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Content>
+            <DropdownMenu.Item onClick={() => navigate('/legal')}>Terms of use</DropdownMenu.Item>
+            <DropdownMenu.Item onClick={() => navigate('/legal?view=privacy')}>Privacy policy</DropdownMenu.Item>
+            <DropdownMenu.Separator></DropdownMenu.Separator>
+            <DropdownMenu.Item onClick={() => window.open('https://tangent.cash/docs', '_blank')}>Documentation<span className="tiny dim" style={{ marginLeft: 'auto' }}>tangent.cash/docs</span></DropdownMenu.Item>
+            <DropdownMenu.Item onClick={() => window.open('https://github.com/tangentcash', '_blank')}>Source code<span className="tiny dim" style={{ marginLeft: 'auto' }}>github.com/tangentcash</span></DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>
         <div className="srow" style={{ cursor: 'default' }}>
           <span className="ic"><Icon path={mdiInformationOutline} size={0.95}></Icon></span>
           <span className="t"><b>Version</b><span>MIT licensed · open source</span></span>
-          <Link to="/legal" style={{ marginLeft: 'auto' }}><span className="badge flat mono" style={{ cursor: 'pointer' }}>MIT</span></Link>
+          <span className="badge flat mono" style={{ marginLeft: 'auto' }}>MIT</span>
         </div>
       </div>
       <div className="card">
@@ -387,7 +403,7 @@ export default function ConfigurePage() {
           <button className="chip-quiet" style={{ marginLeft: 'auto' }} onClick={() => resetNetwork()}>Reset</button>
         </div>
       </div>
-      <License style={{ marginTop: 40 }} size={32} app={!AppData.isApp()}></License>
+      <License style={{ marginTop: 40 }} size={32}></License>
     </Box>
   );
 }

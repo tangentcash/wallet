@@ -1,6 +1,6 @@
-import { Box, Button, Card, Dialog, Flex, SegmentedControl, Spinner, Tabs, Text } from "@radix-ui/themes";
+import { Box, Button, Card, Flex, SegmentedControl, Spinner, Tabs, Text } from "@radix-ui/themes";
 import { useNavigate, useParams, useSearchParams, Link } from "react-router";
-import { mdiAlertCircleOutline, mdiAlertDecagram, mdiBankOutline, mdiCheckBold, mdiCheckDecagram, mdiChevronDown, mdiContentCopy, mdiDatabaseOutline, mdiImport, mdiLock, mdiLockOpen, mdiMagnify, mdiOpenInNew, mdiPlus, mdiRefresh } from "@mdi/js";
+import { mdiAlertCircleOutline, mdiBankOutline, mdiDatabaseOutline, mdiOpenInNew, mdiRefresh } from "@mdi/js";
 import { useCallback, useEffect, useState, useMemo, useRef } from "react";
 import { AlertBox, AlertType } from "../components/alert";
 import { AppData } from "../core/app";
@@ -16,7 +16,7 @@ import { AddressView } from "../components/address";
 import { TransactionView } from "../components/transaction";
 import type { ActivityEntry, BalanceRecord, PreattestationRecord, RewardRecord } from "../core/types";
 import { AppStorage, StorageField } from "../core/storage";
-import AddressAvatar from "../components/avatar";
+import WalletHead from "../components/wallet-head";
 import BigNumber from "bignumber.js";
 import InfiniteScroll from 'react-infinite-scroll-component';
 import Icon from "../components/icon";
@@ -41,7 +41,6 @@ export default function AccountPage() {
   const [search, setSearch] = useSearchParams();
   const [loading, setLoading] = useState(false);
   const [nonce, setNonce] = useState(0);
-  const [walletAddresses, setWalletAddresses] = useState<(string | null)[]>([]);
   const [vaultBlockchain, setVaultBlockchain] = useState<AssetId | null>(null);
   const [verifiedAssetsOnly, setVerifiedAssetsOnly] = useState<boolean>(false);
   const [blockchains, setBlockchains] = useState<any[]>([]);
@@ -59,7 +58,6 @@ export default function AccountPage() {
   const [mempoolTransactions, setMempoolTransactions] = useState<any[]>((AppData.ssr?.mempoolTransactions as any[] | undefined) ?? []);
   const [preattestations, setPreattestations] = useState<PreattestationRecord[]>((AppData.ssr?.preattestations as PreattestationRecord[] | undefined) ?? []);
   const [moreTransactions, setMoreTransactions] = useState(true);
-  const [sheetOpen, setSheetOpen] = useState(false);
   const [rpcError, setRpcError] = useState<string | null>(null);
   const transactions = useMemo((): { transaction: any, receipt?: any, state?: SummaryState }[] => {
     const known: Record<string, true> = {};
@@ -133,15 +131,6 @@ export default function AccountPage() {
     });
     return groups;
   }, [transactions]);
-  const switchWallet = useCallback(async (index: number) => {
-    const status = await AppData.switchWallet(index);
-    if (status) {
-      setWalletAddresses(await AppData.getWalletAddresses());
-      AlertBox.open(AlertType.Info, 'Switched to wallet ' + (AppData.getWalletAddress() || (index + 1).toString()));
-    } else {
-      AlertBox.open(AlertType.Error, 'Failed to switch to wallet ' + (index + 1).toString());
-    }
-  }, []);
   const findTransactions = useCallback(async (refresh?: boolean) => {
     try {
       const data = await RPC.getTransactionsByOwner(ownerAddress, refresh ? 0 : finalizedTransactions.length, TRANSACTION_COUNT, 0, 2);
@@ -351,7 +340,6 @@ export default function AccountPage() {
         }
       }
       setVaultBlockchain(asset);
-      setWalletAddresses(await AppData.getWalletAddresses());
     }
   }, [self, blockchains, finalizedTransactions]);
   useEffectAsync(async () => {
@@ -406,90 +394,7 @@ export default function AccountPage() {
 
   return (
     <Box>
-      <div className="page-head">
-        <Dialog.Root open={sheetOpen} onOpenChange={setSheetOpen}>
-          <Dialog.Trigger>
-            <button className="acct-chip" style={{ border: 0 }}>
-              <span className={'avatar' + (self && AppData.hasWalletSecretKey() ? '' : ' watch')}>
-                <AddressAvatar address={ownerAddress || ''} size="1" style={{ width: '100%', height: '100%' }}></AddressAvatar>
-              </span>
-              <span className="mono">{ UiUtil.toAddress(ownerAddress, 6) }</span>
-              { self && !AppData.isWalletReady() && <span className="lock">LOCKED</span> }
-              <Icon path={mdiChevronDown} size={0.7} style={{ color: 'var(--text-2)' }}></Icon>
-            </button>
-          </Dialog.Trigger>
-            <Dialog.Content className="sheet-content">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, padding: '0 4px' }}>
-                <Dialog.Title style={{ fontWeight: 750, fontSize: 16, color: 'var(--text)', margin: 0 }}>Your accounts</Dialog.Title>
-                <span className="token-select dot" style={{ height: 32, fontSize: 12 }} title="Current network">
-                  <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--lime-solid)' }}></span>
-                  { (String(AppStorage.get(StorageField.Network) || AppData.defaultNetwork()) || '').replace(/^\w/, (c) => c.toUpperCase()) }
-                </span>
-              </div>
-              {
-                walletAddresses.map((item, index) =>
-                  <button key={item || 'add-' + index} onClick={() => {
-                    setSheetOpen(false);
-                    switchWallet(index);
-                  }} className={ 'acct-row' + (item != null && item == ownerAddress ? ' sel' : '') }>
-                    <span className="ava">
-                      { item != null ? <AddressAvatar address={item} size="1" style={{ width: '100%', height: '100%' }}></AddressAvatar> : <Icon path={mdiPlus} size={0.75}></Icon> }
-                    </span>
-                    <span className="bd">
-                      <span className="mono nm">
-                        { item ? UiUtil.toAddress(item, 6) : 'Add account' }
-                      </span>
-                      <span className="tiny dim sb">
-                        { item == null ? 'next unused key' : (item == ownerAddress ? (AppData.hasWalletSecretKey() ? 'full control · current' : 'watch control · current') : 'switch account · full control') }
-                      </span>
-                    </span>
-                    { item != null && item == ownerAddress && <Icon path={mdiCheckBold} size={0.8} style={{ color: 'var(--lime)', flex: 'none' }}></Icon> }
-                  </button>
-                )
-              }
-              <div style={{ height: 1, background: 'var(--line)', margin: '12px 8px' }}></div>
-              {
-                self &&
-                <button onClick={() => {
-                  setSheetOpen(false);
-                  if (AppData.isWalletReady()) {
-                    AppData.clearWallet();
-                  } else {
-                    navigate('/restore');
-                  }
-                }} className="sheet-action">
-                  <span className="sa-ico"><Icon path={AppData.isWalletReady() ? mdiLock : mdiLockOpen} size={0.78}></Icon></span>
-                  <span style={{ fontWeight: 650, fontSize: 14 }}>{ AppData.isWalletReady() ? 'Lock wallet account' : 'Unlock wallet account' }</span>
-                  <span className="tiny dim" style={{ marginLeft: 'auto' }}>{ AppData.isWalletReady() ? 'remove key from this device' : 'restore from this device' }</span>
-                </button>
-              }
-              <button onClick={() => {
-                const value = !verifiedAssetsOnly;
-                AppStorage.set(StorageField.VerifiedAssetsOnly, value);
-                setVerifiedAssetsOnly(value);
-              }} className="sheet-action">
-                <span className="sa-ico"><Icon path={verifiedAssetsOnly ? mdiAlertDecagram : mdiCheckDecagram} size={0.78}></Icon></span>
-                <span style={{ fontWeight: 650, fontSize: 14 }}>{ verifiedAssetsOnly ? 'Show unverified assets' : 'Show verified assets' }</span>
-              </button>
-              <button onClick={() => {
-                navigator.clipboard.writeText(ownerAddress);
-                AlertBox.open(AlertType.Info, (self ? 'Your ' : '') + ownerAddress + ' address copied!');
-              }} className="sheet-action">
-                <span className="sa-ico"><Icon path={mdiContentCopy} size={0.78}></Icon></span>
-                <span style={{ fontWeight: 650, fontSize: 14 }}>Copy { self ? 'my ' : ''}address</span>
-              </button>
-              {
-                !self &&
-                <button onClick={() => { setSheetOpen(false); navigate('/restore'); }} className="sheet-action">
-                  <span className="sa-ico"><Icon path={mdiImport} size={0.78}></Icon></span>
-                  <span style={{ fontWeight: 650, fontSize: 14 }}>Import or watch account</span>
-                </button>
-              }
-              <div className="tiny dim" style={{ textAlign: 'center', marginTop: 14, padding: '0 8px' }}>Selecting an account switches balances, history and signing keys.</div>
-            </Dialog.Content>
-        </Dialog.Root>
-        <button className="icon-btn" title="Search blockchain" onClick={() => navigate('/explorer')}><Icon path={mdiMagnify} size={1}></Icon></button>
-      </div>
+      <WalletHead address={ownerAddress} self={self} search="explorer" onVerifiedChange={setVerifiedAssetsOnly} />
 
       {
         loading && !assets.length && !transactions.length &&
