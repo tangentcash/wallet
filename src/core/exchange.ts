@@ -173,6 +173,7 @@ export type Booking = {
   relayError: string | null;
   attestateHash: string | null;
   routingAddress: string | null;
+  referralId: string | null;
 }
 
 export type SwapLeg = {
@@ -978,8 +979,8 @@ export class Exchange {
       return null;
     }
   }
-  static async swapsBook(asset: string, amount: string, publicKey: string): Promise<{ transaction: string | null, amount?: string | null }> {
-    return this.parseResponse(await this.fetch('no-cache', 'POST', 'swaps', { asset, amount, publicKey }));
+  static async swapsBook(asset: string, amount: string, publicKey: string, referral?: string | null): Promise<{ transaction: string | null, amount?: string | null }> {
+    return this.parseResponse(await this.fetch('no-cache', 'POST', 'swaps', { asset, amount, publicKey, referral: referral != null && referral.length > 0 ? referral : undefined }));
   }
   static async swapsPreview(depositHash: string, bridgeHash: string, routingAddress: string, tokenPath: SwapLeg[], feePath: SwapLeg[], feeQuote: SendQuota | null, signature: string): Promise<SwapPreview> {
     return this.parseResponse(await this.fetch('no-cache', 'POST', 'swaps/preview', { depositHash, bridgeHash, routingAddress, tokenPath, feePath, feeQuote, signature }));

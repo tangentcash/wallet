@@ -507,6 +507,10 @@ function NewSwap() {
   const equity = useEquity();
   const [contract, setContract] = useState<{ account: string } | null>(Exchange.amsContract());
   const [search] = useSearchParams();
+  const referral = useMemo(() => {
+    const ref = search.get('ref');
+    return ref != null && ref.trim().length > 0 ? ref.trim().substring(0, 128) : null;
+  }, []);
   const prefill = useMemo((): { pay: AssetId | null, recv: AssetId | null, amount: string } => {
     const asset = (key: string): AssetId | null => {
       const value = search.get(key);
@@ -565,7 +569,7 @@ function NewSwap() {
     try {
       const exact = new BigNumber(amountIn);
       const seckey = Signing.keygen();
-      const booked = await Exchange.swapsBook(payAsset.id, exact.toFixed(), ByteUtil.uint8ArrayToHexString(Signing.derivePublicKey(seckey).data).toLowerCase());
+      const booked = await Exchange.swapsBook(payAsset.id, exact.toFixed(), ByteUtil.uint8ArrayToHexString(Signing.derivePublicKey(seckey).data).toLowerCase(), referral);
       const amount = booked?.amount != null && booked.amount.length > 0 ? booked.amount : exact.toFixed();
       await AmsKeyring.save({
         contract: contract.account,
@@ -582,7 +586,7 @@ function NewSwap() {
       setError(exception?.message != null ? String(exception.message) : 'booking failed');
       setBooking(false);
     }
-  }, [contract, payAsset, receiveAsset, quote, amountIn, bridge, routing, navigate]);
+  }, [contract, payAsset, receiveAsset, quote, amountIn, bridge, routing, navigate, referral]);
   useEffectAsync(async () => {
     await Exchange.connectSocket(false);
     const info = Exchange.amsContract();
