@@ -11,9 +11,9 @@ import { Spot } from "tangentsdk/types";
 import { Assetlist } from "tangentsdk/assetlist";
 import { SchemaUtil, Stream } from "tangentsdk/serialization";
 import { Transactions } from "tangentsdk/schema";
+import { toFancyMoney } from "../../core/utils";
 import BigNumber from "bignumber.js";
 import Icon from "../icon";
-import { toFancyMoney } from "../../core/utils";
 
 export type BuilderResult = {
   icon: string,
@@ -733,7 +733,7 @@ export function PerformerButton(props: { name: string, title: string, descriptio
         }, new Transactions.Call());
       }
 
-      navigate(`/interaction?type=approve&transaction=${stream.encode()}&back=${encodeURIComponent(location.pathname + location.search)}`);
+      navigate(`/interaction?transaction=${encodeURIComponent(stream.encode())}&back=${encodeURIComponent(location.pathname + location.search)}`);
     } catch (exception: any) {
       AlertBox.open(AlertType.Error, 'Serialization failed: ' + exception.message);
     }

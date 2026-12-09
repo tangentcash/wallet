@@ -17,6 +17,7 @@ import { TransactionView } from "../components/transaction";
 import type { ActivityEntry, BalanceRecord, PreattestationRecord, RewardRecord } from "../core/types";
 import { AppStorage, StorageField } from "../core/storage";
 import WalletHead from "../components/wallet-head";
+import { PayDialog, SetupDialog } from "../components/builder";
 import BigNumber from "bignumber.js";
 import InfiniteScroll from 'react-infinite-scroll-component';
 import Icon from "../components/icon";
@@ -34,7 +35,8 @@ function toAddressRows(raw: unknown): any[] {
 
 export default function AccountPage() {
   const ownerBaseAddress = AppData.getWalletAddress() || '';
-  const ownerAddress = useParams().id || ownerBaseAddress;
+  const paramsId = useParams().id;
+  const ownerAddress = paramsId || ownerBaseAddress;
   const self = ownerAddress == ownerBaseAddress;
   const navigate = useNavigate();
   const prevState = useRef<{ control: any, ownerAddress: any, nonce: any }>({ control: undefined, ownerAddress: undefined, nonce: undefined });
@@ -54,6 +56,8 @@ export default function AccountPage() {
   const [production, setProduction] = useState<any>(null);
   const [selectedAddress, setSelectedAddress] = useState<number>(0);
   const [control, setControl] = useState<'balance' | 'address' | 'storage'>(() => search.get('view') == 'address' ? 'address' : search.get('view') == 'data' ? 'storage' : 'balance');
+  const [payOpen, setPayOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
   const [finalizedTransactions, setFinalizedTransactions] = useState<{ transaction: any, receipt?: any, state?: SummaryState }[]>((AppData.ssr?.transactions as { transaction: any, receipt?: any, state?: SummaryState }[] | undefined) ?? []);
   const [mempoolTransactions, setMempoolTransactions] = useState<any[]>((AppData.ssr?.mempoolTransactions as any[] | undefined) ?? []);
   const [preattestations, setPreattestations] = useState<PreattestationRecord[]>((AppData.ssr?.preattestations as PreattestationRecord[] | undefined) ?? []);
@@ -530,9 +534,15 @@ export default function AccountPage() {
                 </Card>
               }
               {
+                !self &&
+                <Button variant="surface" className="btn-block" size="3" mt="4" onClick={() => setPayOpen(true)}>Send to this account</Button>
+              }
+              {
                 self && (
                   <Box id="tg-bridge-panel" style={{ marginTop: 18 }}>
-                    <Vault blockchains={blockchains} blockchain={vaultBlockchain || undefined} assets={allAssets} highlight={!assets.length && !loading} initialWitnessAccounts={vaultWitnessSeed.current}></Vault>
+                    <Vault blockchains={blockchains} blockchain={vaultBlockchain || undefined} assets={allAssets} highlight={!assets.length && !loading} initialWitnessAccounts={vaultWitnessSeed.current} actions={
+                      <Button size="3" variant="surface" style={{ flexShrink: 0, height: 'var(--space-7)' }} onClick={() => setPayOpen(true)}>Send</Button>
+                    }></Vault>
                   </Box>
                 )
               }
@@ -637,6 +647,10 @@ export default function AccountPage() {
                   </div>
                 </Card>
               }
+              {
+                self &&
+                <Button variant="surface" className="btn-block" size="3" mt="4" onClick={() => setSetupOpen(true)}>Modify account data</Button>
+              }
             </Tabs.Content>
           </Tabs.Root>
         </>
@@ -663,6 +677,8 @@ export default function AccountPage() {
           </InfiniteScroll>
         </Box>
       }
+      <PayDialog open={payOpen} onOpenChange={setPayOpen} initialAddress={!self ? ownerAddress : undefined} back={'/account' + (paramsId ? '/' + paramsId : '')} />
+      <SetupDialog open={setupOpen} onOpenChange={setSetupOpen} blockchains={blockchains} back={'/account' + (paramsId ? '/' + paramsId : '')} />
     </Box>
   );
 }

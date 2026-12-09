@@ -9,7 +9,7 @@ export default function HypePage() {
     AppData.setTitle('Page not found');
   }, []);
   return (
-    <Box px="4" pt="6" maxWidth="800px" mx="auto">
+    <Box>
       <Flex align="center" justify="center" mb="3" gap="2">
         <Heading>Unknown place</Heading>
       </Flex>

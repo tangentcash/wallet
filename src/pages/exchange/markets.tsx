@@ -1538,7 +1538,7 @@ export default function PortfolioPage() {
     setDisplayAsset(Exchange.equityAsset.chain || '');
   }, []);
   return (
-    <Box pt="2" minWidth="285px" maxWidth="680px" mx="auto" pb="2">
+    <Box pb="2">
       <Box>
         <WalletHead address={baseAddress} self={!readOnly} search="market" equity={{
           assets: equityAssets,

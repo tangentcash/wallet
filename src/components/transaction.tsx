@@ -1,5 +1,6 @@
 import { Badge, Box, Button, Flex, Tooltip } from "@radix-ui/themes";
 import { AssetId } from 'tangentsdk/algorithm';
+import { NativeBuilder } from '../core/program';
 import { UiUtil } from 'tangentsdk/ui';
 import { SummaryState, EventType } from 'tangentsdk/rpc';
 import { AlertBox, AlertType } from "./alert";
@@ -860,7 +861,20 @@ function TransactionDetails(props: { transaction: any, receipt?: any, state?: Su
         {
           blameQuery != null &&
           <Tooltip content={ type == 'broadcast' ? 'Report to vault attesters for reconciliation and reserve refund' : 'Report the reserve locked for reconciliation and refund' }>
-            <Button className="btn-soft btn-block" style={{ marginTop: 14 }} onClick={() => navigate('/interaction?type=reconcile&' + blameQuery + '&back=' + encodeURIComponent(location.pathname + location.search))}>
+            <Button className="btn-soft btn-block" style={{ marginTop: 14 }} onClick={() => {
+              try {
+                const broadcastHash = type == 'broadcast' ? transaction.hash : transaction.proof?.transaction_id;
+                if (broadcastHash == null) {
+                  AlertBox.open(AlertType.Error, 'Cannot determine the originating "Send transaction" for this attestation');
+                  return;
+                }
+
+                const blob = NativeBuilder.anticast(new AssetId(), broadcastHash, type == 'broadcast' ? undefined : transaction.hash);
+                navigate('/interaction?transaction=' + encodeURIComponent(blob) + '&back=' + encodeURIComponent(location.pathname + location.search));
+              } catch (exception) {
+                AlertBox.open(AlertType.Error, (exception as Error).message);
+              }
+            }}>
               <Icon path={mdiBackupRestore} size={0.85}></Icon>Blame
             </Button>
           </Tooltip>

@@ -14,6 +14,8 @@ import { TransactionView } from "../components/transaction";
 import { AssetImage } from "../components/asset-image";
 import { AssetName } from "../components/asset-name";
 import Icon from "../components/icon";
+import { RouteSenderDialog, WithdrawDialog } from "../components/builder";
+import { NativeBuilder } from "../core/program";
 import InfiniteScroll from "react-infinite-scroll-component";
 import BigNumber from "bignumber.js";
 
@@ -27,6 +29,8 @@ export default function ExplorerPage() {
   const [loading, setLoading] = useState(false);
   const [subject, setSubject] = useState('');
   const [asset, setAsset] = useState<AssetId | null>(null);
+  const [withdrawTarget, setWithdrawTarget] = useState<{ asset: AssetId, vault: string, fee: BigNumber | null } | null>(null);
+  const [claimTarget, setClaimTarget] = useState<string | null>(null);
   const [blockchains, setBlockchains] = useState<any[]>([]);
   const [tab, setTab] = useState<'blocks' | 'transactions' | 'vaults'>(() => {
     const view = search.get('view');
@@ -227,10 +231,9 @@ export default function ExplorerPage() {
   }, [search]);
 
   return (
-    <Box pt="4" pb="8" maxWidth="680px" mx="auto">
-      <div className="page-head">
-        <div className="page-title">Explorer</div>
-      </div>
+    <Box>
+      <WithdrawDialog open={withdrawTarget != null} onOpenChange={(open) => { if (!open) setWithdrawTarget(null); }} asset={withdrawTarget?.asset ?? null} vault={withdrawTarget?.vault ?? ''} fee={withdrawTarget?.fee ?? null} balance={null} back={search.toString().length > 0 ? '/explorer?' + search.toString() : '/explorer'} />
+      <RouteSenderDialog open={claimTarget != null} onOpenChange={(open) => { if (!open) setClaimTarget(null); }} asset={asset} bridgeHash={claimTarget || ''} back={search.toString().length > 0 ? '/explorer?' + search.toString() : '/explorer'} />
       <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '16px 18px' }}>
         <div style={{ width: 44, height: 44, flex: 'none', borderRadius: 14, background: 'var(--lime-dim)', display: 'grid', placeItems: 'center' }}>
           <Icon path={mdiLayersOutline} size={1.2} style={{ color: 'var(--lime)' }}></Icon>
@@ -405,13 +408,23 @@ export default function ExplorerPage() {
                     <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
                       <Tooltip content="Claim an address and/or sender address">
                         <Button className="btn-brand btn-block" onClick={() => {
-                          navigate(`/interaction?asset=${asset.id}&type=register&vault=${item.instance.bridge_hash}&back=${encodeURIComponent(location.pathname + location.search)}`);
+                          if (blockchains.find((x) => x.id == asset.id)?.routing_policy == 'account') {
+                            setClaimTarget(item.instance.bridge_hash);
+                            return;
+                          }
+
+                          try {
+                            const transaction = NativeBuilder.route(new AssetId(asset.id), item.instance.bridge_hash);
+                            navigate(`/interaction?transaction=${encodeURIComponent(transaction)}&back=${encodeURIComponent(location.pathname + location.search)}`);
+                          } catch (exception) {
+                            AlertBox.open(AlertType.Error, (exception as Error).message);
+                          }
                         }}>↙ Mint tokens</Button>
                       </Tooltip>
                       <Tooltip content={(item.sendable ? 'Vault has enough ' : 'Vault doesn\'t have enough ') + UiUtil.toAssetSymbol(asset) + ' to send a transaction'}>
                         <Button className="btn-ghost btn-block" disabled={!item.sendable} onClick={() => {
                           if (item.sendable) {
-                            navigate(`/interaction?asset=${asset.id}&type=withdraw&vault=${item.instance.bridge_hash}&fee=${item.instance.fee_rate.toString()}&back=${encodeURIComponent(location.pathname + location.search)}`);
+                            setWithdrawTarget({ asset: new AssetId(asset.id), vault: item.instance.bridge_hash, fee: item.instance.fee_rate != null ? new BigNumber(item.instance.fee_rate.toString()) : null });
                           }
                         }}>↗ Redeem tokens</Button>
                       </Tooltip>

@@ -13,7 +13,7 @@ export default function LegalPage() {
     AppData.setTitle(state == 'privacy-policy' ? 'Privacy policy' : 'Terms of use');
   }, [state]);
   return (
-    <Box px="5" pt="4" pb="8" maxWidth="680px" mx="auto">
+    <Box>
       <div className="card">
       <Tabs.Root  value={state} onValueChange={(e) => setState(e as any)}>
         <Tabs.List size="2">
@@ -22,27 +22,27 @@ export default function LegalPage() {
         </Tabs.List>
         <Box pt="5">
           <Tabs.Content value="terms-of-use">
-            <Heading>Tangent Cash Terms of Use</Heading>
+            <Heading>Tangent Terms of Use</Heading>
             <Text size="1">Effective Date: 15.08.2025</Text>
             <Box my="6">
-              <Text>Welcome to Tangent Cash! These Terms of Use ("Terms") govern your access to and use of the Tangent Cash App software and any related services provided by Tangent Cash through our website at https://tangent.cash or mobile application. By accessing or using any part of the Tangent Cash services, you agree to be bound by these Terms.</Text> 
+              <Text>Welcome to Tangent! These Terms of Use ("Terms") govern your access to and use of the Tangent App software and any related services provided by Tangent through our website at https://tangent.cash or mobile application. By accessing or using any part of the Tangent services, you agree to be bound by these Terms.</Text> 
             </Box>
             <Heading size="4">1. Acceptance of Terms</Heading>
             <Box my="4">
-              <Text>These Terms constitute a legally binding agreement between you and Tangent Cash. If you do not agree to these Terms, please do not access or use the Tangent Cash services.</Text> 
+              <Text>These Terms constitute a legally binding agreement between you and Tangent. If you do not agree to these Terms, please do not access or use the Tangent services.</Text> 
             </Box>
             <Heading size="4">2. Description of Services</Heading>
             <Box my="4">
-              <Text>Tangent Cash App service provides a decentralized wallet (Tangent Wallet) and a decentralized exchange (Tangent Exchange) that allow users to manage their cryptocurrency assets and trade them directly on the blockchain. Additionally, Tangent Cash offers bridging functionality that enables users to transfer assets, such as Bitcoin, onto the Tangent blockchain and vice versa. The services are available both online through our website and offline through our mobile application.</Text> 
+              <Text>Tangent App service provides a decentralized wallet (Tangent Wallet) and a decentralized exchange (Tangent Exchange) that allow users to manage their cryptocurrency assets and trade them directly on the blockchain. Additionally, Tangent offers bridging functionality that enables users to transfer assets, such as Bitcoin, onto the Tangent blockchain and vice versa. The services are available both online through our website and offline through our mobile application.</Text> 
             </Box>
             <Heading size="4">3. User Responsibilities</Heading>
             <Heading size="4" mt="2">3.1 Private Keys and Security</Heading>
             <Box my="4">
-              <Text>You are solely responsible for managing your private keys and ensuring the security of your Tangent Wallet. Tangent Cash will not have access to your private keys, and we cannot recover your funds if you lose access to your wallet. Always keep your private keys secure and never share them with anyone.</Text> 
+              <Text>You are solely responsible for managing your private keys and ensuring the security of your Tangent Wallet. Tangent will not have access to your private keys, and we cannot recover your funds if you lose access to your wallet. Always keep your private keys secure and never share them with anyone.</Text> 
             </Box>
             <Heading size="4" mt="2">3.2 Compliance with Laws</Heading>
             <Box my="4">
-              <Text>You are responsible for ensuring that your use of the Tangent Wallet, Tangent Exchange, and bridging functionality complies with all applicable laws and regulations in your jurisdiction. Tangent Cash is a decentralized protocol, and we do not control or endorse any specific use of our services.</Text> 
+              <Text>You are responsible for ensuring that your use of the Tangent Wallet, Tangent Exchange, and bridging functionality complies with all applicable laws and regulations in your jurisdiction. Tangent is a decentralized protocol, and we do not control or endorse any specific use of our services.</Text> 
             </Box>
             <Heading size="4">4. Bridging Functionality</Heading>
             <Box my="4">
@@ -58,20 +58,20 @@ export default function LegalPage() {
               <Text><b>Counterparty Risks: </b>The bridging process involves interacting with other blockchains and their respective validators or miners.</Text>
             </Box>
             <Box mt="2" mb="4">
-              <Text>Tangent Cash does not guarantee the successful completion of any vault transaction, and we are not responsible for any losses incurred due to bridging activities.</Text> 
+              <Text>Tangent does not guarantee the successful completion of any vault transaction, and we are not responsible for any losses incurred due to bridging activities.</Text> 
             </Box>
             <Heading size="4">5. Decentralized Nature</Heading>
             <Box my="4">
-              <Text>Tangent Cash is a fully decentralized autonomous organization (DAO). We operate on a decentralized network, and no single entity controls the protocol. This means that Tangent Cash does not have the ability to freeze, seize, or otherwise control your funds.</Text> 
+              <Text>Tangent is a fully decentralized autonomous organization (DAO). We operate on a decentralized network, and no single entity controls the protocol. This means that Tangent does not have the ability to freeze, seize, or otherwise control your funds.</Text> 
             </Box>
             <Heading size="4">6. Disclaimers</Heading>
             <Heading size="4" mt="2">6.1 No Warranty</Heading>
             <Box my="4">
-              <Text>THE SERVICES ARE PROVIDED "AS IS" AND "AS AVAILABLE." TANGENT CASH MAKES NO WARRANTIES, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO, WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. WE DO NOT WARRANT THAT THE SERVICES WILL BE UNINTERRUPTED, TIMELY, SECURE, OR ERROR-FREE.</Text> 
+              <Text>THE SERVICES ARE PROVIDED "AS IS" AND "AS AVAILABLE." TANGENT MAKES NO WARRANTIES, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO, WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. WE DO NOT WARRANT THAT THE SERVICES WILL BE UNINTERRUPTED, TIMELY, SECURE, OR ERROR-FREE.</Text> 
             </Box>
             <Heading size="4" mt="2">6.2 No Liability</Heading>
             <Box my="4">
-              <Text>TANGENT CASH SHALL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR EXEMPLARY DAMAGES ARISING OUT OF OR IN CONNECTION WITH YOUR USE OF THE SERVICES, EVEN IF WE HAVE BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.</Text> 
+              <Text>TANGENT SHALL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR EXEMPLARY DAMAGES ARISING OUT OF OR IN CONNECTION WITH YOUR USE OF THE SERVICES, EVEN IF WE HAVE BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.</Text> 
             </Box>
             <Heading size="4" mt="6">7. Changes to This Terms of Use Policy</Heading>
             <Box my="4">
@@ -79,20 +79,20 @@ export default function LegalPage() {
             </Box>
             <Heading size="4">8. Contact Information</Heading>
             <Box my="4">
-              <Text>If you have any questions or concerns about these Terms or the Tangent Cash services, please contact us at devs@tangent.cash by e-mail.</Text> 
+              <Text>If you have any questions or concerns about these Terms or the Tangent services, please contact us at devs@tangent.cash by e-mail.</Text> 
             </Box>
             <Box>
               <Separator my="6" size="4"></Separator>
             </Box>
             <Box>
-              <Text>By using Tangent Cash (https://tangent.cash), you acknowledge that you have read and understood this Terms of Use Policy and agree to its terms. Thank you for choosing our website!</Text>
+              <Text>By using Tangent (https://tangent.cash), you acknowledge that you have read and understood this Terms of Use Policy and agree to its terms. Thank you for choosing our website!</Text>
             </Box>
           </Tabs.Content>
           <Tabs.Content value="privacy-policy">
-            <Heading>Tangent Cash Privacy Policy</Heading>
+            <Heading>Tangent Privacy Policy</Heading>
             <Text size="1">Effective Date: 15.08.2025</Text>
             <Box my="6">
-              <Text>Welcome to Tangent Cash (https://tangent.cash). We are committed to protecting your privacy and ensuring the security of any information you provide while using our website. This Privacy Policy explains how we handle the minimal amount of data necessary for the operation of our site, given that we do not store any personal information.</Text> 
+              <Text>Welcome to Tangent (https://tangent.cash). We are committed to protecting your privacy and ensuring the security of any information you provide while using our website. This Privacy Policy explains how we handle the minimal amount of data necessary for the operation of our site, given that we do not store any personal information.</Text> 
             </Box>
             <Heading size="4">1. Information Collection and Use</Heading>
             <Heading size="4" mt="2">1.1 Types of Data Collected</Heading>
@@ -155,7 +155,7 @@ export default function LegalPage() {
               <Separator my="6" size="4"></Separator>
             </Box>
             <Box>
-              <Text>By using Tangent Cash (https://tangent.cash), you acknowledge that you have read and understood this Privacy Policy and agree to its terms. Thank you for choosing our website!</Text>
+              <Text>By using Tangent (https://tangent.cash), you acknowledge that you have read and understood this Privacy Policy and agree to its terms. Thank you for choosing our website!</Text>
             </Box>
           </Tabs.Content>
         </Box>

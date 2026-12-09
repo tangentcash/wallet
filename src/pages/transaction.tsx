@@ -124,7 +124,7 @@ export default function TransactionPage() {
       return delta == null ? <span className="badge ok">FINALIZED</span> : <span className={'badge ' + (delta.plus(1).gt(2) ? 'ok' : 'warn')}>{ UiUtil.toCount('confirmation', delta.plus(1)).toUpperCase() }</span>;
     })() : null;
     return (
-      <Box pt="4" pb="8" maxWidth="680px" mx="auto" className="fx-in">
+      <Box className="fx-in">
         <div className="page-head" style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <IconButton variant="ghost" size="3" color="gray" aria-label="Back" onClick={() => navigate(-1)}>
@@ -156,7 +156,7 @@ export default function TransactionPage() {
     )
   } else if (loading) {
     return (
-      <Box pt="4" maxWidth="680px" mx="auto">
+      <Box>
         <div className="card">
           <div className="skel" style={{ height: 120 }}></div>
           <div className="skel" style={{ height: 200, marginTop: 14 }}></div>
@@ -165,7 +165,7 @@ export default function TransactionPage() {
     )
   } else {
     return (
-      <Box pt="4" pb="8" maxWidth="680px" mx="auto" className="fx-in">
+      <Box className="fx-in">
         <div className="page-head" style={{ marginBottom: 12 }}>
           <div className="page-title" style={{ fontSize: 20 }}>Transaction</div>
           <span className="badge err">NOT FOUND</span>

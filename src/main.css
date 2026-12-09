@@ -702,8 +702,14 @@ button.btn-brand:disabled, button.btn-ghost:disabled {
   outline: none;
 }
 
+:root {
+  --page-max-width: 440px;
+  --page-max-width-md: 680px;
+  --page-max-width-lg: 800px;
+}
+
 .app-shell {
-  max-width: 440px;
+  max-width: var(--page-max-width);
   margin: 0 auto;
   min-height: 100vh;
   padding: calc(8px + var(--safe-top)) 20px calc(var(--tabbar-h) + 20px + var(--safe-bottom));
@@ -1052,7 +1058,7 @@ button.asset-row:hover, .rt-Button.btn-ghost:hover, .progress i.empty {
   display: inline-flex;
   align-items: center;
   position: relative;
-  top: -1px;
+  top: 0;
 }
 
 .rt-Button.btn-soft:hover {
@@ -1133,6 +1139,38 @@ button.asset-row:hover, .rt-Button.btn-ghost:hover, .progress i.empty {
 
 .amount-box + .amount-box, .amount-box + .rt-Flex:has(button) {
   margin-top: 12px;
+}
+
+.pay-card {
+  background: var(--card-2);
+  border-radius: var(--r-lg);
+  padding: 12px 16px;
+}
+
+.setup-card .rt-TextFieldRoot {
+  background: var(--elev);
+}
+
+.pay-card > .flat-field {
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  padding: 0;
+  height: 44px;
+  align-items: center;
+}
+
+.pay-card > .flat-field .rt-TextFieldInput {
+  height: 32px;
+  min-height: 32px;
+  font-size: 16px;
+}
+
+.pay-card .amount-box {
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  margin-top: 10px;
 }
 
 .amount-box input {
@@ -1399,7 +1437,7 @@ button.asset-row:hover, .rt-Button.btn-ghost:hover, .progress i.empty {
 
 @media (min-width: 768px) {
   .app-shell {
-    max-width: 680px;
+    max-width: var(--page-max-width-md);
     padding: calc(20px + var(--safe-top)) 32px calc(var(--tabbar-h) + 20px + var(--safe-bottom));
   }
 
@@ -1423,7 +1461,7 @@ button.asset-row:hover, .rt-Button.btn-ghost:hover, .progress i.empty {
 
 @media (min-width: 1280px) {
   .app-shell {
-    max-width: 960px;
+    max-width: var(--page-max-width-lg);
   }
 
 }

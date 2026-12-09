@@ -52,7 +52,7 @@ export default function License(props: { style?: CSSProperties, title?: boolean,
         </a>
       </Flex>
       <Flex justify="center" mt="7">
-        <Text size="2" style={{ color: 'var(--gray-11)' }}>Tangent Cash { new Date().getFullYear() } / MIT License</Text>
+        <Text size="2" style={{ color: 'var(--gray-11)' }}>Tangent { new Date().getFullYear() } / MIT License</Text>
       </Flex>
     </Box>
   )

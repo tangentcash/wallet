@@ -816,7 +816,7 @@ export class AppData {
     this.syncSystemBars();
   }
   static setTitle(...parts: (string | null | undefined)[]): void {
-    document.title = parts.filter((v): v is string => v != null && v.length > 0).concat('Tangent Cash App').join(' · ');
+    document.title = parts.filter((v): v is string => v != null && v.length > 0).concat('Tangent App').join(' · ');
   }
   static setState(): void {
     if (this.state.setState != null)

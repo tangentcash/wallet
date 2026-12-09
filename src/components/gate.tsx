@@ -61,14 +61,14 @@ function importErrorOf(candidate: string, networkType: NetworkType): string | nu
   return 'Not a recovery phrase, key or address';
 }
 
-export default function WalletGate(props?: { onDone?: () => void }): ReactNode {
+export default function WalletGate(): ReactNode {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const [passphrase, setPassphrase] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [candidate, setCandidate] = useState((params.get('import') || '').replace(/_/g, ' '));
-  const [status, setStatus] = useState<'restore' | 'reset' | 'import'>(() => params.get('import') != null && (params.get('import') || '').length > 0 ? 'import' : AppData.isWalletExists() && !params.has('add') ? 'restore' : 'reset');
+  const [status, setStatus] = useState<'restore' | 'reset' | 'import'>(() => (params.get('import') || '').length > 0 || params.has('add') ? 'import' : AppData.isWalletExists() ? 'restore' : 'reset');
   const [networkType, setNetworkType] = useState<NetworkType>(AppData.savedNetwork() || AppData.defaultNetwork());
   const options = useMemo(() => ({
     add: params.has('add'),
@@ -92,14 +92,12 @@ export default function WalletGate(props?: { onDone?: () => void }): ReactNode {
   }, []);
   const finish = useCallback((created?: boolean) => {
     AppData.setState();
-    if (options.to != null)
-      return navigate(options.to);
-    if (created)
-      return navigate('/');
-    if (props?.onDone != null)
-      return props.onDone();
-    navigate('/');
-  }, [options.to, props?.onDone]);
+    if (options.to != null) {
+      navigate(options.to);
+    } else if (created || options.add) {
+      navigate('/');
+    }
+  }, [options.to, options.add]);
   const restoreWallet = useCallback(async () => {
     if (loading || error)
       return;

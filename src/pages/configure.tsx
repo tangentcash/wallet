@@ -10,6 +10,7 @@ import { useNavigate } from "react-router";
 import { useEffectAsync } from "../core/react";
 import Icon from "../components/icon";
 import License from "../components/license";
+import WalletHead from "../components/wallet-head";
 import AddressAvatar from "../components/avatar";
 
 export default function ConfigurePage() {
@@ -208,18 +209,16 @@ export default function ConfigurePage() {
   }, []);
 
   return (
-    <Box pt="4" pb="8" maxWidth="680px" mx="auto">
-      <div className="page-head">
-        <div className="page-title">App</div>
-      </div>
+    <Box>
+      <WalletHead address={address} self={true} search="explorer" />
       <div className="card" style={{ padding: '6px 18px' }}>
         {
           AppData.isWalletReady() ? (
             <DropdownMenu.Root>
               <DropdownMenu.Trigger>
                 <button className="srow">
-                  <span className="ic" style={{ overflow: 'hidden' }}><AddressAvatar address={address || ''} size="1" style={{ width: '100%', height: '100%' }}></AddressAvatar></span>
-                  <span className="t"><b>Switch wallet</b><span>{ UiUtil.toAddress(address || undefined, 6) }</span></span>
+                  <span className="ic"><Icon path={mdiPlus} size={0.95}></Icon></span>
+                  <span className="t"><b>Add another wallet</b><span>{ UiUtil.toAddress(address || undefined, 6) }</span></span>
                   <span className="go"><Icon path={mdiChevronDown} size={0.8}></Icon></span>
                 </button>
               </DropdownMenu.Trigger>
@@ -236,9 +235,9 @@ export default function ConfigurePage() {
               </DropdownMenu.Content>
             </DropdownMenu.Root>
           ) : (
-            <button className="srow" onClick={() => navigate(`/interaction?to=${encodeURIComponent('/configure')}`)}>
-              <span className="ic" style={{ overflow: 'hidden' }}>{ AppData.isWalletExists() ? <AddressAvatar address={address || ''} size="1" style={{ width: '100%', height: '100%' }}></AddressAvatar> : <Icon path={mdiPlus} size={0.95}></Icon> }</span>
-              <span className="t"><b>{ AppData.isWalletExists() ? 'Switch wallet' : 'Add a wallet' }</b><span>{ AppData.isWalletExists() ? 'Unlock to switch or add wallets' : 'Create or import to get started' }</span></span>
+            <button className="srow" onClick={() => navigate(`/interaction${AppData.isWalletExists() ? '?to=' + encodeURIComponent('/configure') : ''}`)}>
+              <span className="ic"><Icon path={mdiPlus} size={0.95}></Icon></span>
+              <span className="t"><b>{ AppData.isWalletExists() ? 'Add another wallet' : 'Add a wallet' }</b><span>{ AppData.isWalletExists() ? 'Unlock to switch or add wallets' : 'Create or import to get started' }</span></span>
               <span className="go"><Icon path={mdiChevronRight} size={0.8}></Icon></span>
             </button>
           )

@@ -1,5 +1,5 @@
 import { Box, Button, Dialog, Flex, IconButton, SegmentedControl, Select, Text, TextField, Tooltip } from "@radix-ui/themes";
-import { lazy, Suspense, useCallback, type ComponentProps, type ComponentType, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, type ComponentProps, type ComponentType, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useEffectAsync } from "../core/react";
 import { AssetId } from "tangentsdk/algorithm";
 import { RPC } from "tangentsdk/rpc";
@@ -17,6 +17,8 @@ import { addressToMemo, WcAsset, WcContext } from "./wc/types";
 import { BigStorage } from "../core/storage";
 import { TextUtil } from "tangentsdk/text";
 import Icon from "./icon";
+import { NativeBuilder } from "../core/program";
+import { RouteSenderDialog, WithdrawDialog } from "./builder";
 import BigNumber from "bignumber.js";
 
 type ExtendedBlockchainInfo = AssetId & {
@@ -43,7 +45,7 @@ type WcSession = {
 
 const WcAdapter: ComponentType<ComponentProps<typeof WcAdapterComponent>> = (import.meta as any).env.SSR ? () => null : lazy(() => import('./wc/adapter'));
 
-export default function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId, highlight?: boolean, initialWitnessAccounts?: any[] | null }) {
+export default function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId, highlight?: boolean, initialWitnessAccounts?: any[] | null, actions?: ReactNode }) {
   const ownerAddress = AppData.getWalletAddress() || '';
   const witnessSeed = useRef<any[] | null>(props.initialWitnessAccounts ?? null);
   const navigate = useNavigate();
@@ -157,8 +159,19 @@ export default function Vault(props: { blockchains: any[], assets: any[], blockc
       return;
     }
 
-    navigate(`/interaction?asset=${blockchain.id}&type=register&vault=${bridge.instance.bridge_hash}&back=/`);
-  }, [blockchain, bridges]);
+    if (requiresSenderAddress) {
+      setClaimBridge(bridge);
+      return;
+    }
+
+    try {
+      const transaction = NativeBuilder.route(new AssetId(blockchain.id), bridge.instance.bridge_hash);
+      navigate(`/interaction?transaction=${encodeURIComponent(transaction)}&back=/`);
+    } catch (exception) {
+      AlertBox.open(AlertType.Error, (exception as Error).message);
+    }
+  }, [blockchain, bridges, requiresSenderAddress, navigate]);
+  const [claimBridge, setClaimBridge] = useState<any | null>(null);
   const send = useCallback((assetIndex: number) => {
     const token = blockchainAssets[assetIndex];
     if (!blockchain || !token) {
@@ -178,8 +191,9 @@ export default function Vault(props: { blockchains: any[], assets: any[], blockc
       return;
     }
     
-    navigate(`/interaction?asset=${token.asset.id}&type=withdraw&vault=${bridge.instance.bridge_hash}&fee=${bridge.instance.fee_rate.toString()}&back=/`);
+    setWithdrawTarget({ asset: new AssetId(token.asset.id), vault: bridge.instance.bridge_hash, fee: bridge.instance.fee_rate != null ? new BigNumber(bridge.instance.fee_rate.toString()) : null, balance: token.balance != null ? new BigNumber(token.balance.toString()) : null });
   }, [blockchain, bridges, blockchainAssets]);
+  const [withdrawTarget, setWithdrawTarget] = useState<{ asset: AssetId, vault: string, fee: BigNumber | null, balance: BigNumber | null } | null>(null);
   useEffectAsync(async () => {
     setLoading(true);
     setSenderIndex(0);
@@ -241,7 +255,10 @@ export default function Vault(props: { blockchains: any[], assets: any[], blockc
 
   return (
     <Box>
+      <WithdrawDialog open={withdrawTarget != null} onOpenChange={(open) => { if (!open) setWithdrawTarget(null); }} asset={withdrawTarget?.asset ?? null} vault={withdrawTarget?.vault ?? ''} fee={withdrawTarget?.fee ?? null} balance={withdrawTarget?.balance ?? null} back="/" />
       <Box>
+          <Flex gap="2" align="center">
+            <Box style={{ flex: '1 1 auto', minWidth: 0 }}>
           <Select.Root size="3" value={blockchainIndex.toString()} onValueChange={(e) => {
             setWc(prev => prev ? { modal: false, lazy: false, custom: false, session: null, symbol: null, token: null, amount: '' } : null);
             setBlockchainIndex(parseInt(e));
@@ -266,6 +283,9 @@ export default function Vault(props: { blockchains: any[], assets: any[], blockc
               </Select.Group>
             </Select.Content>
           </Select.Root>
+            </Box>
+            { props.actions }
+          </Flex>
           {
             blockchain != null &&
             <div style={{ marginTop: 12 }}>
@@ -445,6 +465,7 @@ export default function Vault(props: { blockchains: any[], assets: any[], blockc
           <div className="tiny dim" style={{ textAlign: 'center', marginTop: 14 }}>Send only from these addresses · transfers from anyone else are ignored.</div>
         </Dialog.Content>
       </Dialog.Root>
+      <RouteSenderDialog open={claimBridge != null} onOpenChange={(open) => { if (!open) setClaimBridge(null); }} asset={blockchain != null ? new AssetId(blockchain.id) : null} bridgeHash={claimBridge?.instance?.bridge_hash || ''} back="/" />
       <Dialog.Root open={!!(wc && wc.session && wc.modal)} onOpenChange={(e) => setWc(prev => prev ? ({ ...prev, modal: e }) : null)}>
         <Dialog.Content maxWidth="450px">
           <Dialog.Title>Account top-up</Dialog.Title>

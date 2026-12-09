@@ -123,7 +123,7 @@ export default function BlockPage() {
     const possibility = 100 * Math.min(1, Math.max(0, (subpriority > 0 ? 0.4 : 0.0) + Math.min(0.55, lerp(0.0, 0.55, subpriority / Chain.policy.PRODUCTION_COMMITTEE))));
     const confirmations = AppData.tip != null ? AppData.tip.minus(block.number).plus(1) : null;
     return (
-      <Box pt="4" pb="8" maxWidth="680px" mx="auto" className="fx-in">
+      <Box className="fx-in">
         <div className="page-head" style={{ marginBottom: 12 }}>
           <div className="page-title num" style={{ fontSize: 20 }}>Block #{ UiUtil.toValue(null, block.number, false, false) }</div>
           <Flex gap="2" align="center">
@@ -262,7 +262,7 @@ export default function BlockPage() {
     )
   } else if (loading) {
     return (
-      <Box pt="4" maxWidth="680px" mx="auto">
+      <Box>
         <div className="card">
           <div className="skel" style={{ height: 28, width: '50%' }}></div>
           <div className="skel" style={{ height: 20, marginTop: 14 }}></div>
@@ -273,7 +273,7 @@ export default function BlockPage() {
     )
   } else {
     return (
-      <Box pt="4" pb="8" maxWidth="680px" mx="auto" className="fx-in">
+      <Box className="fx-in">
         <div className="page-head" style={{ marginBottom: 12 }}>
           <div className="page-title num" style={{ fontSize: 20 }}>Block</div>
           <span className="badge warn">PENDING</span>

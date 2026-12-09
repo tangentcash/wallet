@@ -68,7 +68,7 @@ function SearchField(props: { search: 'explorer' | 'market', onClose: () => void
     </form>
   );
 }
-export function WalletHead(props: { address?: string | null, self: boolean, search: 'explorer' | 'market', onVerifiedChange?: (value: boolean) => void, equity?: { assets: string[][], current: string, onSelect: (symbol: string) => void } }) {
+export function WalletHead(props: { address?: string | null, self: boolean, search: 'explorer' | 'market', onVerifiedChange?: (value: boolean) => void, equity?: { assets: string[][], current: string, onSelect: (symbol: string) => void }, hideExplorer?: boolean, children?: React.ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
@@ -203,7 +203,11 @@ export function WalletHead(props: { address?: string | null, self: boolean, sear
           }
         </Dialog.Content>
       </Dialog.Root>
-      <button className="icon-btn" title="Search blockchain" onClick={() => navigate('/explorer')}><Icon path={mdiMagnify} size={1}></Icon></button>
+      {
+        !props.hideExplorer &&
+        <button className="icon-btn" title="Search blockchain" onClick={() => navigate('/explorer')}><Icon path={mdiMagnify} size={1}></Icon></button>
+      }
+      { props.children }
     </div>
   );
 }
