@@ -69,14 +69,14 @@ function netAfterFee(gross: string | null, feeLegs: SwapLeg[], feeRate: BigNumbe
   const net = new BigNumber(gross).minus(feeCost);
   return net.gt(0) ? net : new BigNumber(0);
 }
-function leastFee(quoted: { feeRate: string, sendFee?: string | null } | null): BigNumber {
+function preferredFee(quoted: { feeRate: string, sendFee?: string | null } | null): BigNumber {
   const rate = new BigNumber(quoted?.feeRate ?? 0);
   const send = quoted?.sendFee != null ? new BigNumber(quoted.sendFee) : null;
-  return send != null && !send.isNaN() && send.gt(0) && send.lt(rate) ? send : rate;
+  return send != null && !send.isNaN() && send.gt(0) ? send : rate;
 }
 function bridgeFrom(quoted: BridgeQuote | null, target: AssetId): Bridge {
   if (quoted != null && quoted.hash.length > 0)
-    return { hash: quoted.hash, name: quoted.name, chain: quoted.chain.length > 0 ? quoted.chain : (target.chain ?? ''), feeRate: leastFee(quoted), simulated: quoted.simulated };
+    return { hash: quoted.hash, name: quoted.name, chain: quoted.chain.length > 0 ? quoted.chain : (target.chain ?? ''), feeRate: preferredFee(quoted), simulated: quoted.simulated };
 
   return { hash: '', name: `${target.token ?? target.chain ?? ''} bridge`, chain: target.chain ?? '', feeRate: new BigNumber(0), simulated: true };
 }

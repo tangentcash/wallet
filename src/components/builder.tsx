@@ -617,11 +617,9 @@ export function WithdrawDialog(props: { open: boolean, onOpenChange: (open: bool
         .map((item: any) => ({ signature: (item.signature || '') as string, fee: toFeeQuantity(item.fee), expiryBlockNumber: toFeeQuantity(item.expiryBlockNumber ?? item.expiry_block_number) }))
         .filter((item: any) => item.signature.length > 0 && item.fee.isFinite() && item.fee.gt(0) && item.expiryBlockNumber.gt(tip));
       available.sort((left: any, right: any) => left.fee.comparedTo(right.fee));
-      const best = available.length > 0 ? { chain: assetChain, ...available[0] } : null;
-      const standardFee = props.fee != null && props.fee.gt(0) ? props.fee : null;
+      const best = available.length > 0 ? { chain: assetChain, ...available[Math.floor(available.length / 2)] } : null;
       setQuote(best);
-      if (best == null || (standardFee != null && !best.fee.lt(standardFee)))
-        setFeeMode('standard');
+      setFeeMode(best != null ? 'custom' : 'standard');
     } catch {
       setQuote(null);
       setFeeMode('standard');
@@ -629,7 +627,7 @@ export function WithdrawDialog(props: { open: boolean, onOpenChange: (open: bool
       setQuoteLoading(false);
       quoteBusy.current = false;
     }
-  }, [props.asset, props.fee, assetChain, value]);
+  }, [props.asset, assetChain, value]);
   useEffect(() => {
     if (!props.open) {
       setAddress('');
@@ -738,7 +736,7 @@ export function WithdrawDialog(props: { open: boolean, onOpenChange: (open: bool
           <Flex gap="2" align="center">
             { quoteLoading ? <Spinner size="1" style={{ color: 'var(--text-2)' }} /> : null }
             <span className="mono">{ props.asset != null ? UiUtil.toMoney(AssetId.fromHandle(assetChain), shownFee) : '' }</span>
-            <Tooltip content={quote != null ? 'Pay the quoted network fee instead of the vault fee rate' : 'No cheaper network fee quote available'}>
+            <Tooltip content={quote != null ? 'Pay the quoted network fee instead of the vault fee rate' : 'No network fee quote available'}>
               <span style={{ display: 'inline-flex' }}>
                 <Switch size="1" checked={feeMode == 'custom'} disabled={quote == null && !quoteLoading} onCheckedChange={(checked) => {
                   setFeeMode(checked ? 'custom' : 'standard');
