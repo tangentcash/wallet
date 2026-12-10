@@ -16,12 +16,24 @@ type PoolOptions = {
   verbose: boolean;
 };
 
+export type RenderResult = {
+  html?: string;
+  head?: { title: string, tags: string } | null;
+  text?: string;
+  buffer?: Uint8Array;
+  status?: number;
+  route: string | null;
+  ms: number;
+  xml?: string;
+};
+
 type RenderJob = {
   id: number;
+  kind: 'render' | 'markdown' | 'image' | 'sitemap';
   path: string;
   account: string;
   quote: string;
-  resolve: (result: { html: string; route: string | null; ms: number }) => void;
+  resolve: (result: RenderResult) => void;
   reject: (error: Error) => void;
   timer: ReturnType<typeof setTimeout> | null;
   worker: PoolWorker | null;
@@ -103,8 +115,23 @@ export class RenderPool {
       }, 120000).unref?.();
     });
   }
-  render(p: { path: string, account: string, quote: string }): Promise<{ html: string; route: string | null; ms: number }> {
-    return new Promise<{ html: string; route: string | null; ms: number }>((resolve, reject) => {
+  render(p: { path: string, account: string, quote: string }): Promise<RenderResult> {
+    return this.enqueue('render', p);
+  }
+  markdown(p: { path: string, quote: string }): Promise<RenderResult> {
+    return this.enqueue('markdown', { path: p.path, account: '', quote: p.quote });
+  }
+  image(p: { path: string, quote: string }): Promise<RenderResult> {
+    return this.enqueue('image', { path: p.path, account: '', quote: p.quote });
+  }
+  async sitemap(): Promise<string> {
+    const result = await this.enqueue('sitemap', { path: '/sitemap.xml', account: '', quote: '' });
+    if (typeof result.xml != 'string')
+      throw new Error('sitemap produced no result');
+    return result.xml;
+  }
+  private enqueue(kind: 'render' | 'markdown' | 'image' | 'sitemap', p: { path: string, account: string, quote: string }): Promise<RenderResult> {
+    return new Promise<RenderResult>((resolve, reject) => {
       if (this.closing) {
         reject(new Error('pool is closing'));
         return;
@@ -117,6 +144,7 @@ export class RenderPool {
 
       const job: RenderJob = {
         id: this.nextId++,
+        kind,
         path: p.path,
         account: p.account,
         quote: p.quote,
@@ -139,7 +167,7 @@ export class RenderPool {
         this.settle(job, new Error('render timeout'), null);
         const worker = job.worker;
         if (worker != null && !worker.dead) {
-          console.error('[ssr] render timeout for %s, recycling worker %d', job.path, worker.id);
+          console.error('[ssr] render timeout for %s, recycling worker %d', job.kind == 'sitemap' ? '/sitemap.xml' : job.kind != 'render' ? job.kind + ' ' + job.path : job.path, worker.id);
           this.kill(worker);
         } else
           this.drain();
@@ -247,10 +275,10 @@ export class RenderPool {
     if (error != null)
       this.failures++;
     
-    this.settle(job, error, result != null ? { html: result.html, route: result.route ?? null, ms: result.ms } : null);
+    this.settle(job, error, result != null ? { html: result.html, head: result.head ?? null, text: result.text, buffer: result.buffer, status: result.status, route: result.route ?? null, ms: result.ms, xml: result.xml } : null);
     this.drain();
   }
-  private settle(job: RenderJob, error: Error | null, result: { html: string; route: string | null; ms: number } | null): void {
+  private settle(job: RenderJob, error: Error | null, result: RenderResult | null): void {
     if (job.settled)
       return;
 
@@ -279,7 +307,7 @@ export class RenderPool {
       
       free.job = job;
       job.worker = free;
-      free.worker.postMessage({ id: job.id, path: job.path, account: job.account, appearance: this.options.appearance, quote: job.quote });
+      free.worker.postMessage({ id: job.id, kind: job.kind, path: job.path, account: job.account, appearance: this.options.appearance, quote: job.quote });
     }
   }
   private kill(handle: PoolWorker): void {

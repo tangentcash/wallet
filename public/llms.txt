@@ -1,0 +1,33 @@
+# Tangent
+
+> A privacy-focused, non-custodial cryptocurrency exchange built on its own blockchain. Trade securely and anonymously with no KYC or registration required.
+
+Tangent (tangent.cash) is a decentralized exchange (DEX), non-custodial wallet, and block explorer for the Tangent blockchain. All signing happens on-device; no accounts, no KYC.
+
+## Application
+
+- [Swaps](https://tangent.cash/swaps): instant cross-chain cryptocurrency swaps routed over on-chain liquidity
+- [Markets](https://tangent.cash/markets): all trading pairs with live prices, volume and liquidity
+- [Explorer](https://tangent.cash/explorer): blockchain overview — latest blocks and transactions
+- [Terms of Use](https://tangent.cash/terms-of-use)
+- [Privacy Policy](https://tangent.cash/privacy-policy)
+
+## Chain data (open to crawlers)
+
+- Blocks: https://tangent.cash/block/{number-or-hash}
+- Transactions: https://tangent.cash/transaction/{hash}
+- Addresses: https://tangent.cash/account/{address}
+- Programs: https://tangent.cash/program/{hashcode}
+- Orderbooks: https://tangent.cash/market/{orderbook-query} (see Markets for pair links)
+
+## Markdown rendering
+
+All pages above return Markdown instead of HTML when requested with the header `Accept: text/markdown`, or with '.md' added to the page, for example:
+
+    curl -H "Accept: text/markdown" https://tangent.cash/block/1
+    curl https://tangent.cash/block/1.md
+
+## Documentation
+
+- https://tangent.cash/docs/ - app, blockchain and node documentation
+- Sitemap: https://tangent.cash/sitemap.xml

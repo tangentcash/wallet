@@ -5,7 +5,8 @@ import { Box, Button, IconButton } from "@radix-ui/themes";
 import { EventResolver, RPC, type SummaryState } from "tangentsdk/rpc";
 import { UiUtil } from "tangentsdk/ui";
 import { ByteUtil, Chain, Hashing } from "tangentsdk/algorithm";
-import { AppData } from "../core/app";
+import { AppData, useSsrPageMeta, type SsrPage } from "../core/app";
+import { tipNumber } from "../core/utils";
 import { mdiAlertCircleOutline, mdiArrowLeftBoldCircleOutline } from "@mdi/js";
 import { TransactionView, isPreattestationRecord, toTransactionLabel } from "../components/transaction";
 import type { ReceiptRecord, TxRecord } from "../core/types";
@@ -188,3 +189,40 @@ export default function TransactionPage() {
     )
   }
 }
+
+
+export const ssr: SsrPage = {
+  async load(params) {
+    const [targets, tip] = await Promise.all([
+      RPC.getTransactionsByHash(params.id || '', 2).catch(() => null),
+      tipNumber().catch(() => 0)
+    ]);
+    if (!Array.isArray(targets) || targets.length == 0)
+      return null;
+    return {
+      tip: tip > 0 ? tip : null,
+      targets: targets.map((target) => target?.transaction != null
+        ? { ...target, state: EventResolver.calculateSummaryState(target.receipt?.events) }
+        : target)
+    };
+  },
+  meta(params, data) {
+    const rawTargets = data?.targets;
+    const targets = Array.isArray(rawTargets)
+      ? rawTargets as { transaction?: { hash?: string, type?: string | number } }[]
+      : null;
+    const tx = targets?.[0]?.transaction;
+    if (tx == null)
+      return useSsrPageMeta({ title: 'Transaction Not Found', description: 'The requested transaction does not exist on the Tangent blockchain.', robots: 'noindex,nofollow', notFound: true, canonical: null });
+
+    const hash = typeof tx.hash == 'string' ? tx.hash : params.id ?? '';
+    const label = UiUtil.toTransactionType(tx.type ?? '') ?? 'Transaction';
+    const short = UiUtil.toAddress(hash, 12);
+    return useSsrPageMeta({
+      title: label + ' ' + short,
+      description: `${label} ${short} on the Tangent blockchain: check status, inputs, outputs, fees and receipt events on Tangent.`,
+      canonical: '/transaction/' + hash,
+      image: null
+    });
+  }
+};

@@ -405,6 +405,16 @@ export class Exchange {
       secondaryAsset: secondaryAsset ? new AssetId(secondaryAsset.toHex()) : null
     }
   }
+  static snapshot(): Record<string, unknown> {
+    return {
+      equity: this.equityAsset.chain ?? null,
+      prices: this.prices,
+      contracts: this.contracts,
+      descriptors: this.descriptors,
+      tip: this.tip,
+      rate: this.equityRate
+    };
+  }
   static dispatchEvent(type: string, notification: any) {
     if (type == 'update:chain' && notification != null && notification.data != null) {
       const tip = Number(notification.data.tip);

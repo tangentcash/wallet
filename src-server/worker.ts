@@ -1,5 +1,5 @@
 import { parentPort, workerData } from 'node:worker_threads';
-import { initRts, renderRts } from './rts.js';
+import { initRts, renderImageRts, renderMarkdownRts, renderRts, renderSitemap } from './rts.js';
 
 type WorkerData = {
   rtsEntry: string;
@@ -12,6 +12,7 @@ type WorkerData = {
 
 type RenderRequest = {
   id: number;
+  kind: 'render' | 'markdown' | 'image' | 'sitemap';
   path: string;
   account: string;
   appearance: 'dark' | 'light';
@@ -34,8 +35,29 @@ port.on('message', (message: RenderRequest) => {
     return;
   }
 
+  if (message.kind === 'sitemap') {
+    renderSitemap()
+      .then((result) => port.postMessage({ id: message.id, ok: true, xml: result.xml, ms: result.ms }))
+      .catch((error: unknown) => port.postMessage({ id: message.id, ok: false, error: String((error as Error | null)?.message || error) }));
+    return;
+  }
+
+  if (message.kind === 'markdown') {
+    renderMarkdownRts(message.path, message.appearance, message.quote)
+      .then((result) => port.postMessage({ id: message.id, ok: true, text: result.text, status: result.status, route: result.route, ms: result.ms }))
+      .catch((error: unknown) => port.postMessage({ id: message.id, ok: false, error: String((error as Error | null)?.message || error) }));
+    return;
+  }
+
+  if (message.kind === 'image') {
+    renderImageRts(message.path, message.appearance, message.quote)
+      .then((result) => port.postMessage({ id: message.id, ok: true, buffer: result.buffer, status: result.status, route: result.route, ms: result.ms }))
+      .catch((error: unknown) => port.postMessage({ id: message.id, ok: false, error: String((error as Error | null)?.message || error) }));
+    return;
+  }
+
   renderRts(message.path, message.account, message.appearance, message.quote)
-    .then((result) => port.postMessage({ id: message.id, ok: true, html: result.html, route: result.route, ms: result.ms }))
+    .then((result) => port.postMessage({ id: message.id, ok: true, html: result.html, head: result.head, status: result.status, route: result.route, ms: result.ms }))
     .catch((error: unknown) => port.postMessage({ id: message.id, ok: false, error: String((error as Error | null)?.message || error) }));
 });
 process.on('uncaughtException', (error: Error) => {

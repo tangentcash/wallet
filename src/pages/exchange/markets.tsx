@@ -9,7 +9,7 @@ import { TextUtil } from 'tangentsdk/text';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Exchange, Balance, Order, Pool, Cursor, AggregatedPair, OrderSide, RouterPath, PolyAsset, PseudoDelegatedPool, DelegatedPool, ExchangeField } from "../../core/exchange";
 import { useEffectAsync, useDebouncedEventTick } from "../../core/react";
-import { AppData } from "../../core/app";
+import { AppData, useSsrPageMeta, type SsrPage } from "../../core/app";
 import { mdiMagnify } from "@mdi/js";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { AppStorage } from "../../core/storage";
@@ -698,10 +698,10 @@ function MarketRouter(props: {
   return (
     <Box>
       <div className="card-head" style={{ margin: '4px 2px 10px' }}>
-        <div className="card-title">Direct DEX</div>
+        <div className="card-title">Direct swaps</div>
         {
           Exchange.amsContract() &&
-          <Link to="/swaps" className="settled-toggle" style={{ textDecoration: 'none', color: 'var(--lime-11)' }}>Cross-chain DEX<Icon path={mdiArrowRight} size={0.7}></Icon></Link>
+          <Link to="/swaps" className="settled-toggle" style={{ textDecoration: 'none', color: 'var(--lime-11)' }}>Atomic swaps<Icon path={mdiArrowRight} size={0.7}></Icon></Link>
         }
       </div>
       <div className="swap-box">
@@ -1751,3 +1751,77 @@ export default function PortfolioPage() {
     </Box>
   );
 }
+
+export const ssr: SsrPage = {
+  async load(params, query) {
+    const view = query.get('view') || '';
+    const wantPairs = !view.startsWith('wallet');
+    const wantPools = view == 'market-pools';
+    const wantDelegatedPools = view == 'market-delegated-pools';
+    const account = params.account ?? AppData.props.account ?? '';
+    const wantWalletLists = view == 'wallet' && account.length > 0;
+    const loadAll = async <T,>(fn: (page: number) => Promise<T[] | null | undefined>): Promise<T[] | null> => {
+      const all: T[] = [];
+      for (let page = 0; page < 8; page++) {
+        const data = await fn(page);
+        if (!Array.isArray(data))
+          return null;
+        for (const item of data) all.push(item);
+        if (data.length < 32)
+          return all;
+      }
+      return null;
+    };
+    const [pairs, balances, pools, delegatedPools, accountOrders, accountPools, accountDelegatedPools] = await Promise.all([
+      wantPairs ? Exchange.marketPairs().catch(() => null) : Promise.resolve(null),
+      account.length > 0
+        ? Promise.race([
+          Exchange.accountBalances({ address: account }).catch(() => null),
+          new Promise<null>((resolve) => { const t = setTimeout(() => resolve(null), 2500); t.unref?.(); })
+        ] as const)
+        : Promise.resolve(null),
+      wantPools ? Exchange.marketPools({ page: 0 }).catch(() => null) : Promise.resolve(null),
+      wantDelegatedPools ? Exchange.marketDelegatedPools().catch(() => null) : Promise.resolve(null),
+      wantWalletLists ? loadAll((page) => Exchange.accountOrders({ address: account, page, active: true })).catch(() => null) : Promise.resolve(null),
+      wantWalletLists ? loadAll((page) => Exchange.accountPools({ address: account, page, active: true })).catch(() => null) : Promise.resolve(null),
+      wantWalletLists ? loadAll((page) => Exchange.accountDelegatedPools({ address: account, page, active: true })).catch(() => null) : Promise.resolve(null)
+    ]);
+    if (wantPairs && !Array.isArray(pairs))
+      return null;
+    if (pairs == null && balances == null && pools == null && delegatedPools == null && accountOrders == null)
+      return null;
+    return {
+      pairs: Array.isArray(pairs) ? pairs : null,
+      balances: Array.isArray(balances) ? balances : null,
+      pools: Array.isArray(pools) ? pools : null,
+      delegatedPools: Array.isArray(delegatedPools) ? delegatedPools : null,
+      accountOrders: Array.isArray(accountOrders) ? accountOrders : null,
+      accountPools: Array.isArray(accountPools) ? accountPools : null,
+      accountDelegatedPools: Array.isArray(accountDelegatedPools) ? accountDelegatedPools : null,
+      exchange: Exchange.snapshot()
+    };
+  },
+  meta(_params, data, query) {
+    const walletView = (query.get('view') || '').startsWith('wallet');
+    const rawPairs = data?.pairs;
+    const stats: { label: string, value: string, delta?: string, labelAccent?: boolean }[] = [];
+    if (Array.isArray(rawPairs)) {
+      const top = (rawPairs as AggregatedPair[])
+        .filter((pair) => pair?.primaryAsset != null && pair.secondaryAsset != null && pair.price?.close != null)
+        .sort((a, b) => (b.price.totalLiquidity?.toNumber() ?? 0) - (a.price.totalLiquidity?.toNumber() ?? 0))
+        .slice(0, 3);
+      for (const pair of top) {
+        const symbol = UiUtil.toAssetSymbol(pair.primaryAsset) + '/' + UiUtil.toAssetSymbol(pair.secondaryAsset);
+        stats.push({ label: symbol, value: UiUtil.toMoney(null, pair.price.close), labelAccent: true });
+      }
+    }
+
+    return useSsrPageMeta({
+      title: 'DEX Markets — All Trading Pairs',
+      description: 'All trading pairs on the Tangent decentralized exchange: live prices, volume and liquidity. Trade and provide liquidity without custody, registration or KYC.',
+      canonical: '/markets',
+      robots: walletView ? 'noindex,nofollow' : null,
+      image: stats.length > 0 ? stats : null
+    });
+  }
+};

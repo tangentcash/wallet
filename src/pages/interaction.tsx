@@ -10,7 +10,7 @@ import { Whitelist } from "tangentsdk/whitelist";
 import { UiUtil } from "tangentsdk/ui";
 import { Ledger, Transactions } from "tangentsdk/schema";
 import { TextUtil } from "tangentsdk/text";
-import { AppData } from "../core/app";
+import { AppData, useSsrPageMeta, type SsrPage } from "../core/app";
 import { AssetImage } from "../components/asset-image";
 import { AssetName } from "../components/asset-name";
 import { TransactionView } from "../components/transaction";
@@ -746,3 +746,9 @@ export default function InteractionPage() {
     </Box>
   )
 }
+
+export const ssr: SsrPage = {
+  meta() {
+    return useSsrPageMeta({ title: 'Confirm Transaction', description: 'Transaction approval screen of the Tangent wallet.', robots: 'noindex,nofollow' });
+  }
+};

@@ -2,7 +2,7 @@ import { mdiListStatus } from "@mdi/js";
 import { Box, Callout, Flex, Heading, Text } from "@radix-ui/themes";
 import Icon from "../components/icon";
 import { useEffect } from "react";
-import { AppData } from "../core/app";
+import { AppData, useSsrPageMeta, type SsrPage } from "../core/app";
 
 export default function HypePage() {
   useEffect(() => {
@@ -28,3 +28,9 @@ export default function HypePage() {
     </Box>
   );
 }
+
+export const ssr: SsrPage = {
+  meta() {
+    return useSsrPageMeta({ title: 'Page Not Found', description: 'The requested page does not exist on tangent.cash.', robots: 'noindex,nofollow', notFound: true, canonical: null });
+  }
+};

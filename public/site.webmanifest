@@ -1,6 +1,7 @@
 {
-  "name": "Tangent Cash",
+  "name": "Tangent",
   "short_name": "Tangent",
+  "description": "A privacy-focused, non-custodial cryptocurrency exchange built on its own blockchain. Trade securely and anonymously with no KYC or registration required.",
   "icons": [
     {
       "src": "/web-app-manifest-192x192.png",

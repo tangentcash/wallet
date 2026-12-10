@@ -7,7 +7,7 @@ import { AlertBox, AlertType } from "../components/alert";
 import { RPC } from "tangentsdk/rpc";
 import { UiUtil } from "tangentsdk/ui";
 import Icon from "../components/icon";
-import { AppData } from "../core/app";
+import { AppData, useSsrPageMeta, type SsrPage } from "../core/app";
 
 export default function ProgramPage() {
   const params = useParams();
@@ -108,3 +108,30 @@ export default function ProgramPage() {
     )
   }
 }
+
+
+export const ssr: SsrPage = {
+  async load(params) {
+    const program = await RPC.getWitnessProgram(params.id || '').catch(() => null);
+    if (program == null)
+      return null;
+    return { program };
+  },
+  meta(params, data) {
+    const rawProgram = data?.program;
+    const program = rawProgram != null && typeof rawProgram == 'object' && 'hashcode' in rawProgram
+      ? rawProgram as { hashcode?: string }
+      : null;
+    if (program == null)
+      return useSsrPageMeta({ title: 'Program Not Found', description: 'The requested witness program does not exist on the Tangent blockchain.', robots: 'noindex,nofollow', notFound: true, canonical: null });
+
+    const hashcode = typeof program.hashcode == 'string' ? program.hashcode : params.id ?? '';
+    const short = UiUtil.toAddress(hashcode, 12);
+    return useSsrPageMeta({
+      title: 'Program ' + short,
+      description: `Witness program ${short} on the Tangent blockchain: code, storage slots and linked accounts on Tangent.`,
+      canonical: '/program/' + hashcode,
+      image: null
+    });
+  }
+};

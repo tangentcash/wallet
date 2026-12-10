@@ -1,6 +1,6 @@
 import { Box, SegmentedControl, TextField, Tooltip } from "@radix-ui/themes";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { AppData } from "../../core/app";
+import { AppData, useSsrPageMeta, type SsrPage } from "../../core/app";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Exchange, AccountTier, AggregatedLevel, AggregatedLog, AggregatedPair, Order, OrderCondition, OrderSide, Balance, Pool, Cursor, ExchangeField } from "../../core/exchange";
 import { useEffectAsync, useDebouncedEventTick } from "../../core/react";
@@ -914,3 +914,55 @@ export default function OrderbookPage() {
     </Box>
   );
 }
+
+export const ssr: SsrPage = {
+  async load(params) {
+    const orderbook = Exchange.fromOrderbookQuery(params.orderbook || '');
+    if (orderbook?.primaryAsset == null || orderbook.secondaryAsset == null)
+      return null;
+    Exchange.quiet = true;
+    let pair = await Exchange.marketPair(orderbook.primaryAsset, orderbook.secondaryAsset, false).catch(() => null);
+    let inverted = false;
+    if (pair == null) {
+      pair = await Exchange.marketPair(orderbook.secondaryAsset, orderbook.primaryAsset, false).catch(() => null);
+      inverted = pair != null;
+    }
+    Exchange.quiet = false;
+    if (pair == null)
+      return null;
+    const [levels, logs] = await Promise.all([
+      Exchange.marketPairPriceLevels(pair.id, 128).catch(() => null),
+      Exchange.marketPairLogs({ pairId: pair.id, page: 0 }).catch(() => null)
+    ]);
+    return {
+      pair,
+      inverted,
+      levels: levels != null ? { ask: levels.ask ?? [], bid: levels.bid ?? [] } : null,
+      logs: Array.isArray(logs) ? logs : null,
+      exchange: Exchange.snapshot()
+    };
+  },
+  meta(params, data) {
+    const rawPair = data?.pair;
+    const pair = rawPair != null && typeof rawPair == 'object'
+      ? rawPair as AggregatedPair
+      : null;
+    if (pair?.primaryAsset == null || pair.secondaryAsset == null)
+      return useSsrPageMeta({ title: 'Market Not Found', description: 'The requested trading pair is not available on the Tangent exchange.', robots: 'noindex,nofollow', notFound: true, canonical: null });
+
+    const symbol = UiUtil.toAssetSymbol(pair.primaryAsset) + '/' + UiUtil.toAssetSymbol(pair.secondaryAsset);
+    const stats: { label: string, value: string, delta?: string }[] = [];
+    if (pair.price.close != null)
+      stats.push({
+        label: '',
+        value: UiUtil.toMoney(pair.secondaryAsset, pair.price.close),
+        delta: pair.price.open != null ? UiUtil.toPercentageDelta(pair.price.open, pair.price.close) : undefined
+      });
+    return useSsrPageMeta({
+      title: symbol + ' Orderbook',
+      description: `Trade ${symbol} on the Tangent decentralized exchange: live order book, depth chart, trade history and instant swaps. Non-custodial, no KYC.`,
+      canonical: '/market/' + params.orderbook,
+      image: stats.length > 0 ? stats : null
+    });
+  }
+};

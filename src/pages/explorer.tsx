@@ -2,7 +2,8 @@ import { Box, Button, Flex, SegmentedControl, Select, Tooltip } from "@radix-ui/
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertBox, AlertType } from "../components/alert";
-import { AppData, ASSET_INFORMATION, ExtendedField } from "../core/app";
+import { AppData, ASSET_INFORMATION, ExtendedField, useSsrPageMeta, type SsrPage } from "../core/app";
+import { tipNumber } from "../core/utils";
 import { AssetId, Chain, Signing } from "tangentsdk/algorithm";
 import { Assetlist } from "tangentsdk/assetlist";
 import { EventResolver, RPC, SummaryState } from "tangentsdk/rpc";
@@ -473,3 +474,42 @@ export default function ExplorerPage() {
     </Box>
   );
 }
+
+export const ssr: SsrPage = {
+  async load(_params, query) {
+    const blockCount = 64;
+    const view = query.get('view') || 'blocks';
+    const wantTransactions = view == 'transactions';
+    const wantBlocks = view == 'blocks';
+    const [tip, transactions] = await Promise.all([
+      tipNumber().catch(() => 0),
+      wantTransactions ? RPC.getFinalizedTransactions(0, 16, 2).catch(() => null) : Promise.resolve(null)
+    ]);
+    const hashes = wantBlocks && tip > 0 ? await RPC.getBlocks(Math.max(1, tip - blockCount + 1), blockCount).catch(() => null) : null;
+    const blocks = Array.isArray(hashes)
+      ? hashes.map((hash: string, index: number) => ({ blockNumber: Math.max(1, tip - (blockCount - 1 - index)), blockHash: hash }))
+      : null;
+    return {
+      tip: tip > 0 ? tip : null,
+      blocks,
+      transactions: wantTransactions && Array.isArray(transactions)
+        ? transactions.map((value) => ({ ...value, state: EventResolver.calculateSummaryState(value?.receipt?.events) }))
+        : null
+    };
+  },
+  meta(_params, data, query) {
+    const view = query.get('view') || 'blocks';
+    if (view == 'transactions')
+      return useSsrPageMeta({ title: 'Latest Transactions', description: 'Browse the latest confirmed transactions on the Tangent blockchain: status, value, fees and receipt events, updated in real time.', canonical: '/explorer?view=transactions' });
+
+    const tip = data?.tip as number | null | undefined;
+    return useSsrPageMeta({
+      title: 'Blockchain Explorer',
+      description: tip != null
+        ? `Explore the Tangent blockchain: search blocks, transactions and addresses. Current chain height is ${tip}.`
+        : 'Explore the Tangent blockchain: search blocks, transactions and addresses, and watch new blocks confirm in real time.',
+      canonical: '/explorer',
+      image: tip != null ? [{ label: 'Latest block', value: tip.toLocaleString('en-US') }] : null
+    });
+  }
+};

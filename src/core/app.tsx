@@ -80,6 +80,22 @@ export class SsrMarker {
   }
 }
 
+export type SsrPageMeta = {
+  title: string,
+  description: string,
+  canonical: string | null,
+  robots: string | null,
+  notFound: boolean,
+  jsonLd: unknown[] | null,
+  image: { label: string, value: string, delta?: string, labelAccent?: boolean }[] | null,
+  titleAccent: string | null
+};
+
+export type SsrPage = {
+  load?: (params: Record<string, string | undefined>, query: URLSearchParams) => Promise<Record<string, unknown> | null>,
+  meta?: (params: Record<string, string | undefined>, data: Record<string, unknown> | null, query: URLSearchParams) => SsrPageMeta
+};
+
 export type ExtendedField = {
   transactionTime: number,
   tokenStandard: string | null,
@@ -816,7 +832,7 @@ export class AppData {
     this.syncSystemBars();
   }
   static setTitle(...parts: (string | null | undefined)[]): void {
-    document.title = parts.filter((v): v is string => v != null && v.length > 0).concat('Tangent App').join(' · ');
+    document.title = parts.filter((v): v is string => v != null && v.length > 0).concat('Tangent').join(' · ');
   }
   static setState(): void {
     if (this.state.setState != null)
@@ -869,9 +885,27 @@ export class AppData {
   }
 }
 
+export const ROUTE_DEFS: { id: string, path: string }[] = [
+  { id: 'home', path: '/' },
+  { id: 'configure', path: '/configure' },
+  { id: 'explorer', path: '/explorer' },
+  { id: 'interaction', path: '/interaction' },
+  { id: 'block', path: '/block/:id' },
+  { id: 'transaction', path: '/transaction/:id' },
+  { id: 'program', path: '/program/:id' },
+  { id: 'account', path: '/account/:id' },
+  { id: 'terms-of-use', path: '/terms-of-use' },
+  { id: 'privacy-policy', path: '/privacy-policy' },
+  { id: 'orderbook', path: '/market/:orderbook' },
+  { id: 'markets', path: '/markets/:account?' },
+  { id: 'swaps', path: '/swaps/:booking?' }
+];
+
 const PAGE_LOADERS = {
+  landing: () => import("../pages/landing"),
   explorer: () => import("./../pages/explorer"),
-  legal: () => import("./../pages/legal"),
+  'terms-of-use': () => import("./../pages/terms-of-use"),
+  'privacy-policy': () => import("./../pages/privacy-policy"),
   error: () => import("./../pages/error"),
   configure: () => import("./../pages/configure"),
   account: () => import("./../pages/account"),
@@ -882,19 +916,36 @@ const PAGE_LOADERS = {
   markets: () => import("../pages/exchange/markets"),
   orderbook: () => import("../pages/exchange/orderbook"),
   swaps: () => import("../pages/exchange/swaps")
-} satisfies Record<string, () => Promise<{ default: ComponentType }>>;
+} satisfies Record<string, () => Promise<{ default: ComponentType, ssr?: SsrPage }>>;
 const SSR_PAGES: Record<string, ReactNode> = { };
+const SSR_HANDLERS: Record<string, SsrPage | undefined> = { };
 const LAZY_PAGES: Record<string, LazyExoticComponent<ComponentType>> = Object.fromEntries(Object.entries(PAGE_LOADERS).map(([id, load]) => [id, lazy(load)]));
 
+export function useSsrPageMeta(part: Partial<SsrPageMeta> & { title: string, description: string }): SsrPageMeta {
+  return {
+    title: part.title,
+    description: part.description,
+    canonical: part.canonical !== undefined ? part.canonical : '/',
+    robots: part.robots ?? null,
+    notFound: part.notFound ?? false,
+    jsonLd: part.jsonLd !== undefined ? part.jsonLd : null,
+    image: part.image ?? null,
+    titleAccent: part.titleAccent ?? null
+  };
+}
 export async function useSsrPages(): Promise<void> {
   await Promise.all(Object.entries(PAGE_LOADERS).map(async ([id, load]) => {
     const module = await load();
     SSR_PAGES[id] = createElement(module.default);
+    SSR_HANDLERS[id] = module.ssr;
   }));
+}
+export function useSsrPage(id: string): SsrPage | undefined {
+  return SSR_HANDLERS[id];
 }
 export function Page(props: { id: string }): ReactNode {
   if (props.id == 'home')
-    return AppData.isWalletExists() ? <Page id="account" /> : (AppData.isApp() ? <Page id="interaction" /> : <Page id="swaps" />);
+    return AppData.isWalletExists() ? <Page id="account" /> : (AppData.isApp() ? <Page id="interaction" /> : <Page id="landing" />);
 
   if (AppData.isSSR())
     return SSR_PAGES[props.id] ?? null;
@@ -928,18 +979,7 @@ export function App(props?: { location?: string }): ReactNode {
 
   const RouterContent = () => <>
     <Routes>
-      <Route path="/" element={<Page id="home" />} />
-      <Route path="/configure" element={<Page id="configure" />} />
-      <Route path="/explorer" element={<Page id="explorer" />} />
-      <Route path="/interaction" element={<Page id="interaction" />} />
-      <Route path="/block/:id" element={<Page id="block" />} />
-      <Route path="/transaction/:id" element={<Page id="transaction" />} />
-      <Route path="/program/:id" element={<Page id="program" />} />
-      <Route path="/account/:id" element={<Page id="account" />} />
-      <Route path="/legal" element={<Page id="legal" />} />
-      <Route path="/market/:orderbook" element={<Page id="orderbook" />} />
-      <Route path="/markets/:account?" element={<Page id="markets" />} />
-      <Route path="/swaps/:booking?" element={<Page id="swaps" />} />
+      {ROUTE_DEFS.map((route) => <Route key={route.id} path={route.path} element={<Page id={route.id} />} />)}
       <Route path="*" element={<Page id="error" />} />
     </Routes>
     <Navbar></Navbar>

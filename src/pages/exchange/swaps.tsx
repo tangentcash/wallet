@@ -12,7 +12,7 @@ import { AlertBox, AlertType } from '../../components/alert';
 import { Booking, BridgeQuote, SwapPreview, SwapLeg, SendQuota, Exchange } from '../../core/exchange';
 import { BigStorage } from '../../core/storage';
 import { useEffectAsync } from '../../core/react';
-import { AppData } from "../../core/app";
+import { AppData, useSsrPageMeta, type SsrPage } from "../../core/app";
 import { toFancyMoney } from '../../core/utils';
 import { addressToMemo, type WcAsset, type WcContext } from '../../components/wc/types';
 import type WcAdapterComponent from '../../components/wc/adapter';
@@ -660,7 +660,7 @@ function NewSwap() {
       <div className="ams-empty-body">The exchange has not published an atomic swap contract.</div>
     </div> : null) : <div className="ams-new fx-in"><div className="card">
     <div className="ams-head ams-new-head">
-      <div className="ams-title">Cross-chain DEX</div>
+      <div className="ams-title">Atomic swaps</div>
       <SlippageGear slippage={slippage} setSlippage={setSlippage} error={slippageOk ? null : /^\d*\.?\d+$/.test(slippage) ? 'max slippage is 50% - higher trades far below market' : 'set a slippage value, e.g. 0.50'} />
     </div>
     <div style={{ marginTop: 10 }}>
@@ -1732,3 +1732,40 @@ export default function SwapsPage() {
     </div>
   </div></div>;
 }
+
+export const ssr: SsrPage = {
+  async load(params) {
+    Exchange.quiet = true;
+    let target: { asset: string, amount: string } | null = null;
+    const bookingParam = params.booking;
+    if (bookingParam != null && bookingParam.length > 0) {
+      try {
+        const booking = Stream.decode(bookingParam);
+        const asset = booking.readInteger(booking.readType() || Viewable.Invalid);
+        const amount = booking.readDecimal(booking.readType() || Viewable.Invalid);
+        if (asset != null && amount != null)
+          target = { asset: new AssetId(asset.toHex()).id, amount: amount.toString() };
+      } catch { }
+    }
+    if (target != null) {
+      const booking = await Exchange.swapsBooking(target.asset, target.amount).catch(() => null);
+      Exchange.quiet = false;
+      return { booking: booking ?? null, exchange: Exchange.snapshot() };
+    }
+    const history = await Exchange.swapsHistory(0, undefined, ['finalized']).catch(() => null);
+    Exchange.quiet = false;
+    if (!Array.isArray(history) || history.length == 0)
+      return null;
+    return { history, exchange: Exchange.snapshot() };
+  },
+  meta(params) {
+    if (params.booking != null && params.booking.length > 0)
+      return useSsrPageMeta({ title: 'Swap Quote', description: 'A cross-chain swap quote on the Tangent decentralized exchange.', canonical: '/swaps', robots: 'noindex,nofollow' });
+
+    return useSsrPageMeta({
+      title: 'Swap Cryptocurrencies Instantly',
+      description: 'Swap cryptocurrencies across chains in one click on the Tangent decentralized exchange. Non-custodial, no registration, no KYC, best route from on-chain liquidity.',
+      canonical: '/swaps'
+    });
+  }
+};

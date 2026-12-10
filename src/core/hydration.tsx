@@ -1,17 +1,13 @@
 import { renderToString } from 'react-dom/server';
 import { matchRoutes } from 'react-router';
-import { BigNumber } from 'bignumber.js';
-import { EventResolver, RPC } from 'tangentsdk/rpc';
-import { Whitelist } from 'tangentsdk/whitelist';
+import { NodeHtmlMarkdown } from 'node-html-markdown';
+import { parse, TextNode, type Node, HTMLElement as HtmlElement } from 'node-html-parser';
+import { RPC } from 'tangentsdk/rpc';
 import { AssetId } from 'tangentsdk/algorithm';
-import { Stream, Viewable } from 'tangentsdk/serialization';
 import { Exchange } from './exchange';
-import { App, AppData, useSsrPages, SsrMarker } from './app';
-
-export type RouteDef = {
-  id: string,
-  path: string
-};
+import { renderOgImage } from './og';
+import { tipNumber } from './utils';
+import { App, AppData, ROUTE_DEFS, useSsrPageMeta, useSsrPage, useSsrPages, SsrMarker, type SsrPageMeta } from './app';
 
 export type { MarkerData } from './app';
 export { SsrMarker };
@@ -52,243 +48,164 @@ export class Connections {
   }
 }
 
-export class RouteData {
-  private static readonly blockCount = 64;
-  private static readonly transactionCount = 16;
-  static readonly defs: RouteDef[] = [
-    { id: 'home', path: '/' },
-    { id: 'explorer', path: '/explorer' },
-    { id: 'block', path: '/block/:id' },
-    { id: 'transaction', path: '/transaction/:id' },
-    { id: 'account', path: '/account/:id' },
-    { id: 'program', path: '/program/:id' },
-    { id: 'markets', path: '/markets/:account?' },
-    { id: 'orderbook', path: '/market/:orderbook' },
-    { id: 'swaps', path: '/swaps/:booking?' },
-    { id: 'legal', path: '/legal' },
-  ];
+const BRAND = 'Tangent';
+const ORIGIN = 'https://tangent.cash';
+const DEFAULT_DESCRIPTION = 'A privacy-focused, non-custodial cryptocurrency exchange built on its own blockchain. Trade securely and anonymously with no KYC or registration required.';
 
-  static async load(id: string, params: Record<string, string | undefined>, query: URLSearchParams): Promise<Record<string, unknown> | null> {
-    switch (id) {
-      case 'explorer': {
-        const view = query.get('view') || 'blocks';
-        const wantTransactions = view == 'transactions';
-        const wantBlocks = view == 'blocks';
-        const [tip, transactions] = await Promise.all([
-          RouteData.tipNumber().catch(() => 0),
-          wantTransactions ? RPC.getFinalizedTransactions(0, RouteData.transactionCount, 2).catch(() => null) : Promise.resolve(null)
-        ]);
-        const hashes = wantBlocks && tip > 0 ? await RPC.getBlocks(Math.max(1, tip - RouteData.blockCount + 1), RouteData.blockCount).catch(() => null) : null;
-        const blocks = Array.isArray(hashes)
-          ? hashes.map((hash: string, index: number) => ({ blockNumber: Math.max(1, tip - (RouteData.blockCount - 1 - index)), blockHash: hash }))
-          : null;
-        return {
-          tip: tip > 0 ? tip : null,
-          blocks,
-          transactions: wantTransactions && Array.isArray(transactions)
-            ? transactions.map((value: any) => ({ ...value, state: EventResolver.calculateSummaryState(value?.receipt?.events) }))
-            : null
-        };
-      }
-      case 'block': {
-        const target = params.id || '';
-        const number = Number(target);
-        const [block, tip] = await Promise.all([
-          (!isNaN(number) && number > 0 ? RPC.getBlockByNumber(number, 1) : RPC.getBlockByHash(target, 1)).catch(() => null),
-          RouteData.tipNumber().catch(() => 0)
-        ]);
-        if (block == null)
-          return null;
-        const child = await RPC.getBlockByNumber(block.number.toNumber() + 1).catch(() => null);
-        return { block, hasChildBlock: child != null, tip: tip > 0 ? tip : null };
-      }
-      case 'transaction': {
-        const [targets, tip] = await Promise.all([
-          RPC.getTransactionsByHash(params.id || '', 2).catch(() => null),
-          RouteData.tipNumber().catch(() => 0)
-        ]);
-        if (!Array.isArray(targets) || targets.length == 0)
-          return null;
-        return {
-          tip: tip > 0 ? tip : null,
-          targets: targets.map((target: any) => target?.transaction != null
-            ? { ...target, state: EventResolver.calculateSummaryState(target.receipt?.events) }
-            : target)
-        };
-      }
-      case 'account': {
-        const owner = params.id || '';
-        if (owner.length == 0)
-          return null;
-        return RouteData.loadAccountData(owner);
-      }
-      case 'home': {
-        const owner = AppData.props.account;
-        if (owner == null || owner.length == 0)
-          return await RouteData.load('swaps', {}, query);
-        return RouteData.loadAccountData(owner);
-      }
-      case 'program': {
-        const program = await RPC.getWitnessProgram(params.id || '').catch(() => null);
-        if (program == null)
-          return null;
-        return { program };
-      }
-      case 'orderbook': {
-        const orderbook = Exchange.fromOrderbookQuery(params.orderbook || '');
-        if (orderbook?.primaryAsset == null || orderbook.secondaryAsset == null)
-          return null;
-        Exchange.quiet = true;
-        let pair = await Exchange.marketPair(orderbook.primaryAsset, orderbook.secondaryAsset, false).catch(() => null);
-        let inverted = false;
-        if (pair == null) {
-          pair = await Exchange.marketPair(orderbook.secondaryAsset, orderbook.primaryAsset, false).catch(() => null);
-          inverted = pair != null;
-        }
-        Exchange.quiet = false;
-        if (pair == null)
-          return null;
-        const [levels, logs] = await Promise.all([
-          Exchange.marketPairPriceLevels(pair.id, 128).catch(() => null),
-          Exchange.marketPairLogs({ pairId: pair.id, page: 0 }).catch(() => null)
-        ]);
-        return {
-          pair,
-          inverted,
-          levels: levels != null ? { ask: levels.ask ?? [], bid: levels.bid ?? [] } : null,
-          logs: Array.isArray(logs) ? logs : null,
-          exchange: RouteData.exchangeSnapshot()
-        };
-      }
-      case 'swaps': {
-        Exchange.quiet = true;
-        let target: { asset: string, amount: string } | null = null;
-        const bookingParam = params.booking;
-        if (bookingParam != null && bookingParam.length > 0) {
-          try {
-            const query = Stream.decode(bookingParam);
-            const asset = query.readInteger(query.readType() || Viewable.Invalid);
-            const amount = query.readDecimal(query.readType() || Viewable.Invalid);
-            if (asset != null && amount != null)
-              target = { asset: new AssetId(asset.toHex()).id, amount: amount.toString() };
-          } catch { }
-        }
-        if (target != null) {
-          const booking = await Exchange.swapsBooking(target.asset, target.amount).catch(() => null);
-          Exchange.quiet = false;
-          return { booking: booking ?? null, exchange: RouteData.exchangeSnapshot() };
-        }
-        const history = await Exchange.swapsHistory(0, undefined, ['finalized']).catch(() => null);
-        Exchange.quiet = false;
-        if (!Array.isArray(history) || history.length == 0)
-          return null;
-        return { history, exchange: RouteData.exchangeSnapshot() };
-      }
-      case 'markets': {
-        const view = query.get('view') || '';
-        const wantPairs = !view.startsWith('wallet');
-        const wantPools = view == 'market-pools';
-        const wantDelegatedPools = view == 'market-delegated-pools';
-        const account = params.account ?? AppData.props.account ?? '';
-        const wantWalletLists = view == 'wallet' && account.length > 0;
-        const loadAll = async <T,>(fn: (page: number) => Promise<T[] | null | undefined>): Promise<T[] | null> => {
-          const all: T[] = [];
-          for (let page = 0; page < 8; page++) {
-            const data = await fn(page);
-            if (!Array.isArray(data))
-              return null;
-            for (const item of data) all.push(item);
-            if (data.length < 32)
-              return all;
-          }
-          return null;
-        };
-        const [pairs, balances, pools, delegatedPools, accountOrders, accountPools, accountDelegatedPools] = await Promise.all([
-          wantPairs ? Exchange.marketPairs().catch(() => null) : Promise.resolve(null),
-          account.length > 0
-            ? Promise.race([
-              Exchange.accountBalances({ address: account }).catch(() => null),
-              new Promise<null>((resolve) => { const t = setTimeout(() => resolve(null), 2500); t.unref?.(); })
-            ])
-            : Promise.resolve(null),
-          wantPools ? Exchange.marketPools({ page: 0 }).catch(() => null) : Promise.resolve(null),
-          wantDelegatedPools ? Exchange.marketDelegatedPools().catch(() => null) : Promise.resolve(null),
-          wantWalletLists ? loadAll((page) => Exchange.accountOrders({ address: account, page, active: true })).catch(() => null) : Promise.resolve(null),
-          wantWalletLists ? loadAll((page) => Exchange.accountPools({ address: account, page, active: true })).catch(() => null) : Promise.resolve(null),
-          wantWalletLists ? loadAll((page) => Exchange.accountDelegatedPools({ address: account, page, active: true })).catch(() => null) : Promise.resolve(null)
-        ]);
-        if (wantPairs && !Array.isArray(pairs))
-          return null;
-        if (pairs == null && balances == null && pools == null && delegatedPools == null && accountOrders == null)
-          return null;
-        return {
-          pairs: Array.isArray(pairs) ? pairs : null,
-          balances: Array.isArray(balances) ? balances : null,
-          pools: Array.isArray(pools) ? pools : null,
-          delegatedPools: Array.isArray(delegatedPools) ? delegatedPools : null,
-          accountOrders: Array.isArray(accountOrders) ? accountOrders : null,
-          accountPools: Array.isArray(accountPools) ? accountPools : null,
-          accountDelegatedPools: Array.isArray(accountDelegatedPools) ? accountDelegatedPools : null,
-          exchange: RouteData.exchangeSnapshot()
-        };
-      }
-      default:
-        return null;
+function escapeAttribute(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+function escapeXml(value: string): string {
+  return escapeAttribute(value).replace(/'/g, '&apos;');
+}
+function siteJsonLd(): unknown[] {
+  return [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      'name': BRAND,
+      'url': ORIGIN + '/',
+      'description': DEFAULT_DESCRIPTION,
+      'inLanguage': 'en',
+      'publisher': { '@id': ORIGIN + '/#organization' }
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      '@id': ORIGIN + '/#organization',
+      'name': BRAND,
+      'url': ORIGIN + '/',
+      'logo': ORIGIN + '/web-app-manifest-512x512.png',
+      'sameAs': [
+        'https://x.com/tangentcash',
+        'https://discord.gg/TyubmucCTB'
+      ]
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      'name': BRAND + ' sections',
+      'itemListElement': [
+        { '@type': 'ListItem', 'position': 1, 'name': 'Swap coins', 'item': ORIGIN + '/swaps' },
+        { '@type': 'ListItem', 'position': 2, 'name': 'Markets', 'item': ORIGIN + '/markets' },
+        { '@type': 'ListItem', 'position': 3, 'name': 'Liquidity pools', 'item': ORIGIN + '/markets?view=market-delegated-pools' },
+        { '@type': 'ListItem', 'position': 4, 'name': 'Explorer', 'item': ORIGIN + '/explorer' }
+      ]
     }
+  ];
+}
+function renderHead(meta: SsrPageMeta): { title: string, tags: string } {
+  const title = meta.title.startsWith(BRAND) ? meta.title : meta.title + ' · ' + BRAND;
+  const url = meta.canonical != null ? ORIGIN + meta.canonical : null;
+  const tags: string[] = [];
+  if (meta.canonical != null)
+    tags.push(`<link rel="canonical" href="${escapeAttribute(url!)}" />`);
+  tags.push(`<meta name="description" content="${escapeAttribute(meta.description)}" />`);
+  if (meta.robots != null)
+    tags.push(`<meta name="robots" content="${escapeAttribute(meta.robots)}" />`);
+  tags.push(`<meta property="og:title" content="${escapeAttribute(title)}" />`);
+  tags.push(`<meta property="og:description" content="${escapeAttribute(meta.description)}" />`);
+  if (url != null) {
+    tags.push(`<meta property="og:url" content="${escapeAttribute(url)}" />`);
+    tags.push(`<meta name="twitter:url" content="${escapeAttribute(url)}" />`);
+    const image = ORIGIN + (meta.canonical == '/' ? '' : meta.canonical) + '/og.png';
+    tags.push(`<meta property="og:image" content="${escapeAttribute(image)}" />`);
+    tags.push(`<meta property="og:image:width" content="1200" />`);
+    tags.push(`<meta property="og:image:height" content="630" />`);
+    tags.push(`<meta property="og:image:alt" content="${escapeAttribute(title)}" />`);
+    tags.push(`<meta name="twitter:image" content="${escapeAttribute(image)}" />`);
   }
-  private static tipNumber(): Promise<number> {
-    return (async () => {
-      const value = await RPC.getBlockTipNumber();
-      if (typeof value == 'string')
-        return new BigNumber(value, 16).toNumber();
-      if (BigNumber.isBigNumber(value))
-        return (value as BigNumber).toNumber();
-      return Number(value) || 0;
-    })();
+  tags.push(`<meta name="twitter:title" content="${escapeAttribute(title)}" />`);
+  tags.push(`<meta name="twitter:description" content="${escapeAttribute(meta.description)}" />`);
+  if (meta.jsonLd != null && meta.jsonLd.length > 0)
+    tags.push('<script type="application/ld+json">' + JSON.stringify(meta.jsonLd.length == 1 ? meta.jsonLd[0] : meta.jsonLd).replace(/</g, '\\u003c') + '</script>');
+  return { title: escapeAttribute(title), tags: tags.join('') };
+}
+function homeMeta(data: Record<string, unknown> | null): SsrPageMeta {
+  if (data?.balances != null)
+    return useSsrPageMeta({ title: 'Wallet', description: 'Signed-in wallet dashboard of Tangent: balances, activity and market positions.', robots: 'noindex,nofollow' });
+
+  return useSsrPageMeta({
+    title: BRAND + ': Buy & Sell Cryptocurrencies / On-chain DEX',
+    description: DEFAULT_DESCRIPTION,
+    jsonLd: siteJsonLd()
+  });
+}
+function notFoundMeta(): SsrPageMeta {
+  return useSsrPageMeta({ title: 'Page Not Found', description: 'The requested page does not exist on tangent.cash.', robots: 'noindex,nofollow', notFound: true, canonical: null });
+}
+
+const markdownConverter = new NodeHtmlMarkdown({
+  bulletMarker: '-',
+  codeBlockStyle: 'fenced',
+  maxConsecutiveNewlines: 2,
+  ignore: ['script', 'style', 'noscript', 'svg', 'iframe', 'canvas', 'template']
+});
+const gluedBefore = /[.,;:!?%)\]}”’'"]/, gluedAfter = /[(\[{“‘'"]/;
+const firstText = (node: Node): string => {
+  if (node.nodeType === 3) {
+    const data = (node as TextNode).text;
+    return data.length > 0 ? data.charAt(0) : '';
   }
-  private static exchangeSnapshot(): Record<string, unknown> {
-    return {
-      equity: Exchange.equityAsset.chain ?? null,
-      prices: Exchange.prices,
-      contracts: Exchange.contracts,
-      descriptors: Exchange.descriptors,
-      tip: Exchange.tip,
-      rate: Exchange.equityRate
-    };
+
+  for (const child of node.childNodes) {
+    const character = firstText(child);
+    if (character.length > 0)
+      return character;
   }
-  private static async loadAccountData(owner: string): Promise<Record<string, unknown> | null> {
-    const [assetData, transactions, witnessAccounts, tip] = await Promise.all([
-      RPC.fetchAll((offset: number, count: number) => RPC.getAccountBalances(owner, offset, count)).catch(() => null),
-      RPC.getTransactionsByOwner(owner, 0, RouteData.transactionCount, 0, 2).catch(() => null),
-      RPC.fetchAll((offset: number, count: number) => RPC.getWitnessAccounts(owner, offset, count)).catch(() => null),
-      RouteData.tipNumber().catch(() => 0)
-    ]);
-    const scopedAddresses: string[] = Array.isArray(witnessAccounts)
-      ? [...new Set(witnessAccounts.flatMap((item: any) => Array.isArray(item?.addresses) ? item.addresses : []))]
-        .filter((address: any) => typeof address == 'string' && address.length > 0)
-      : [];
-    const [mempoolTransactions, preattestations] = await Promise.all([
-      RPC.getMempoolTransactionsByOwner(owner, 0, RouteData.transactionCount, 0, 1).catch(() => null),
-      RPC.getMempoolPreattestations(0, RouteData.transactionCount, { addresses: scopedAddresses, memoAccount: owner }).catch(() => null)
-    ]);
-    let balances: any[] = [];
-    if (Array.isArray(assetData)) {
-      balances = assetData
-        .sort((a: any, b: any) => new AssetId(a.asset.id).handle.localeCompare(new AssetId(b.asset.id).handle))
-        .filter((item: any) => item.balance?.gt(0) || item.reserve?.gt(0) || item.supply?.gt(0))
-        .map((x: any) => ({ ...x, contractAddress: Whitelist.contractAddressOf(x.asset) }));
-    }
-    return {
-      balances,
-      transactions: Array.isArray(transactions)
-        ? transactions.map((value: any) => ({ ...value, state: EventResolver.calculateSummaryState(value?.receipt?.events) }))
-        : [],
-      mempoolTransactions: Array.isArray(mempoolTransactions) ? mempoolTransactions : [],
-      preattestations: Array.isArray(preattestations) ? [...preattestations].reverse() : [],
-      witnessAccounts: Array.isArray(witnessAccounts) ? witnessAccounts : null,
-      tip: tip > 0 ? tip : null
-    };
+
+  return '';
+};
+const lastText = (node: Node): string => {
+  if (node.nodeType === 3) {
+    const data = (node as TextNode).text;
+    return data.length > 0 ? data.charAt(data.length - 1) : '';
   }
+
+  for (let index = node.childNodes.length - 1; index >= 0; index--) {
+    const character = lastText(node.childNodes[index]);
+    if (character.length > 0)
+      return character;
+  }
+
+  return '';
+};
+const spaceBoundary = (node: Node): boolean => node.nodeType === 1 || node.nodeType === 3;
+function spaceInlineSiblings(parent: Node): void {
+  const children = parent.childNodes;
+  for (let index = children.length - 1; index >= 0; index--) {
+    const child = children[index];
+    if (child.nodeType == 1 && (child as HtmlElement).getAttribute('aria-hidden') == 'true')
+      children.splice(index, 1);
+  }
+
+  for (let index = children.length - 1; index > 0; index--) {
+    const previous = children[index - 1], next = children[index];
+    if (!spaceBoundary(previous) || !spaceBoundary(next))
+      continue;
+
+    const before = lastText(previous), after = firstText(next);
+    if (before.length == 0 || after.length == 0 || /\s/.test(before) || /\s/.test(after) || gluedAfter.test(before) || gluedBefore.test(after))
+      continue;
+
+    children.splice(index, 0, new TextNode(' '));
+  }
+
+  for (const child of parent.childNodes)
+    if (child.nodeType === 1)
+      spaceInlineSiblings(child);
+}
+function toMarkdown(html: string): string {
+  const root = parse(html);
+  spaceInlineSiblings(root);
+  return markdownConverter.translate(root.toString())
+    .replace(/\]\(\//g, `](${ORIGIN}/`)
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 export class Renderer {
@@ -298,6 +215,9 @@ export class Renderer {
   private static appearance: 'dark' | 'light' = 'dark';
   private static verbose = false;
   private static quietRpc = false;
+  private static readonly sitemapBlocks = 64;
+  private static readonly sitemapTransactions = 64;
+  private static readonly sitemapPairs = 128;
 
   static init(keepAliveMs: number, verbose?: boolean): void {
     Renderer.verbose = verbose === true;
@@ -322,8 +242,38 @@ export class Renderer {
     AppData.props.account = account;
     AppData.props.appearance = appearance;
   }
-  static async renderRoute(path: string, quote?: string): Promise<{ html: string; route: string | null; ms: number }> {
+  static async renderRoute(path: string, quote?: string): Promise<{ html: string; head: { title: string, tags: string }; status: number; route: string | null; ms: number }> {
     const start = Date.now();
+    const page = await Renderer.renderPage(path, quote);
+    return { html: page.html, head: renderHead(page.meta), status: page.meta.notFound ? 404 : 200, route: page.route, ms: Date.now() - start };
+  }
+  static async renderMarkdown(path: string, quote?: string): Promise<{ text: string; status: number; route: string | null; ms: number }> {
+    const start = Date.now();
+    const page = await Renderer.renderPage(path, quote);
+    const url = page.meta.canonical != null ? ORIGIN + page.meta.canonical : ORIGIN + path;
+    const text = [
+      `# ${page.meta.title}`,
+      '',
+      `> ${page.meta.description}`,
+      '',
+      `URL: ${url}`,
+      '',
+      '---',
+      '',
+      toMarkdown(page.html),
+      '',
+      '---',
+      `Source: ${BRAND} (${ORIGIN}) — privacy-focused non-custodial cryptocurrency exchange and block explorer.`
+    ].join('\n');
+    return { text, status: page.meta.notFound ? 404 : 200, route: page.route, ms: Date.now() - start };
+  }
+  static async renderImage(path: string, quote?: string): Promise<{ buffer: Uint8Array; status: number; route: string | null; ms: number }> {
+    const start = Date.now();
+    const page = await Renderer.renderPage(path, quote);
+    const buffer = await renderOgImage({ title: page.meta.title, description: page.meta.description, path: page.meta.canonical ?? path.split('?')[0], titleAccent: page.meta.titleAccent ?? undefined, stats: page.meta.image ?? undefined });
+    return { buffer, status: page.meta.notFound ? 404 : 200, route: page.route, ms: Date.now() - start };
+  }
+  private static async renderPage(path: string, quote?: string): Promise<{ html: string; meta: SsrPageMeta; route: string | null }> {
     Connections.touch();
     await Renderer.prepare();
     if (!Renderer.booted) {
@@ -335,17 +285,79 @@ export class Renderer {
     Renderer.applyRpcLogging();
     Exchange.setEquityAsset(AssetId.fromHandle(quote != null && quote.length > 0 ? quote : 'USD'));
     await Exchange.connectSocket(false);
-    const matches = matchRoutes(RouteData.defs, path);
+    const matches = matchRoutes(ROUTE_DEFS, path);
     const last = matches != null && matches.length > 0 ? matches[matches.length - 1] : null;
     const routeId = last != null ? last.route.id : null;
-    const data = routeId != null ? await RouteData.load(routeId, (last != null ? last.params : {}) as Record<string, string>, new URL(path, 'http://ssr.local').searchParams) : null;
+    const params = (last != null ? last.params : {}) as Record<string, string>;
+    const query = new URL(path, 'http://ssr.local').searchParams;
+    const handler = routeId != null && routeId != 'home' ? useSsrPage(routeId) : undefined;
+    const data = routeId == 'home' ? await Renderer.loadHome(query) : handler?.load != null ? await handler.load(params, query) : null;
+    const meta = routeId == null
+      ? notFoundMeta()
+      : routeId == 'home'
+        ? homeMeta(data)
+        : handler?.meta != null
+          ? handler.meta(params, data, query)
+          : useSsrPageMeta({ title: BRAND, description: DEFAULT_DESCRIPTION });
     AppData.preload(data);
     let html = renderToString(<App location={path} />);
     AppData.preload(null);
     if (data != null)
       html += '<script id="__ssr_data__" type="application/json">' + SsrMarker.serialize({ path, at: Date.now(), data }) + '</script>';
     Connections.touch();
-    return { html, route: routeId, ms: Date.now() - start };
+    return { html, meta, route: routeId };
+  }
+  static async sitemap(): Promise<string> {
+    const urls: string[] = [];
+    const add = (loc: string, changefreq: string | null, priority: string | null, lastmod: string | null) => {
+      urls.push('<url><loc>' + escapeXml(ORIGIN + loc) + '</loc>'
+        + (lastmod != null ? '<lastmod>' + lastmod + '</lastmod>' : '')
+        + (changefreq != null ? '<changefreq>' + changefreq + '</changefreq>' : '')
+        + (priority != null ? '<priority>' + priority + '</priority>' : '')
+        + '</url>');
+    };
+
+    add('/', 'daily', '1.0', null);
+    add('/explorer', 'hourly', '0.9', null);
+    add('/explorer?view=transactions', 'hourly', '0.8', null);
+    add('/markets', 'daily', '0.9', null);
+    add('/swaps', 'daily', '0.9', null);
+    add('/terms-of-use', 'yearly', '0.3', null);
+    add('/privacy-policy', 'yearly', '0.3', null);
+
+    const tip = await tipNumber().catch(() => 0);
+    if (tip > 0)
+      for (let number = tip; number > Math.max(0, tip - Renderer.sitemapBlocks); number--)
+        add('/block/' + number, null, '0.5', null);
+
+    const transactions = await RPC.getFinalizedTransactions(0, Renderer.sitemapTransactions, 2).catch(() => null);
+    if (Array.isArray(transactions)) {
+      for (const item of transactions) {
+        const record = item != null && typeof item == 'object' ? item as Record<string, unknown> : null;
+        const inner = record?.transaction != null && typeof record.transaction == 'object' ? record.transaction as Record<string, unknown> : record;
+        const hash = typeof inner?.hash == 'string' ? inner.hash : typeof record?.transaction_hash == 'string' ? record.transaction_hash : '';
+        if (hash.length > 0)
+          add('/transaction/' + hash, null, '0.5', null);
+      }
+    }
+
+    Exchange.quiet = true;
+    const pairs = await Exchange.marketPairs().catch(() => null);
+    Exchange.quiet = false;
+    if (Array.isArray(pairs)) {
+      for (const pair of pairs.slice(0, Renderer.sitemapPairs)) {
+        if (pair.primaryAsset != null && pair.secondaryAsset != null)
+          add('/market/' + Exchange.toOrderbookQuery(pair.primaryAsset, pair.secondaryAsset), 'hourly', '0.7', null);
+      }
+    }
+
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls.join('') + '</urlset>';
+  }
+  private static async loadHome(query: URLSearchParams): Promise<Record<string, unknown> | null> {
+    const owner = AppData.props.account;
+    if (owner == null || owner.length == 0)
+      return null;
+    return await useSsrPage('account')?.load?.({ id: owner }, query) ?? null;
   }
   private static async prepare(): Promise<void> {
     if (Renderer.registered)

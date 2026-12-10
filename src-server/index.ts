@@ -8,13 +8,13 @@ import path from 'node:path';
 
 class HtmlCache {
   private readonly maxBytes: number;
-  private readonly entries = new Map<string, { html: string; at: number }>();
+  private readonly entries = new Map<string, { html: string; at: number; status: number }>();
   bytes = 0;
 
   constructor(maxBytes: number) {
     this.maxBytes = maxBytes;
   }
-  get(key: string): { html: string; at: number } | undefined {
+  get(key: string): { html: string; at: number; status: number } | undefined {
     const entry = this.entries.get(key);
     if (entry === undefined)
       return undefined;
@@ -23,14 +23,14 @@ class HtmlCache {
     this.entries.set(key, entry);
     return entry;
   }
-  set(key: string, html: string): void {
+  set(key: string, html: string, status: number): void {
     const prev = this.entries.get(key);
     if (prev !== undefined) {
       this.bytes -= prev.html.length;
       this.entries.delete(key);
     }
 
-    this.entries.set(key, { html, at: Date.now() });
+    this.entries.set(key, { html, at: Date.now(), status });
     this.bytes += html.length;
     while (this.bytes > this.maxBytes && this.entries.size > 0) {
       const oldest = this.entries.keys().next();
@@ -73,6 +73,9 @@ function isDocumentRequest(pathname: string): boolean {
 
   const extension = path.extname(pathname).toLowerCase();
   return extension === '' || extension === '.html';
+}
+function wantsMarkdown(req: IncomingMessage): boolean {
+  return /(^|,)\s*text\/markdown\s*(;|$)/i.test(req.headers.accept || '');
 }
 function isWalkable(rawUrl: string): boolean {
   const candidates = [rawUrl];
@@ -122,12 +125,47 @@ function wrapShell(shell: string, inner: string, forBot: boolean): string {
 
   return html;
 }
+const headReplacements: RegExp[] = [
+  /<meta name="description"[^>]*>\s*/g,
+  /<meta name="robots"[^>]*>\s*/g,
+  /<meta property="og:title"[^>]*>\s*/g,
+  /<meta property="og:description"[^>]*>\s*/g,
+  /<meta property="og:url"[^>]*>\s*/g,
+  /<meta property="og:image[^>]*>\s*/g,
+  /<meta name="twitter:image"[^>]*>\s*/g,
+  /<meta name="twitter:title"[^>]*>\s*/g,
+  /<meta name="twitter:description"[^>]*>\s*/g,
+  /<meta name="twitter:url"[^>]*>\s*/g,
+  /<link rel="canonical"[^>]*>\s*/g,
+  /<script type="application\/ld\+json">[\s\S]*?<\/script>\s*/g
+];
+function applyHead(shell: string, head: { title: string; tags: string } | null): string {
+  if (head == null)
+    return shell;
+
+  const titleTag = '<title>' + head.title + '</title>';
+  let html = shell.replace(/<title>[\s\S]*?<\/title>/, () => titleTag);
+  if (html === shell)
+    html = shell.includes('<head>') ? shell.replace('<head>', () => '<head>' + titleTag) : shell.replace(/<html[^>]*>/, (m) => m + titleTag);
+
+  for (const pattern of headReplacements)
+    html = html.replace(pattern, '');
+
+  if (html.includes('</head>'))
+    return html.replace('</head>', () => head.tags + '</head>');
+
+  return html.replace(titleTag, () => titleTag + head.tags);
+}
 function main(): void {
   if (!staticOnly) {
     pool.start().then(() => {
       console.log('[ssr] render pool ready (%d workers, keep-alive %dm)', config.workers, Math.round(KEEP_ALIVE_MS / 60000));
       for (const warm of ['/', '/explorer', '/markets'])
         pool.render({ path: warm, account: '', quote: '' }).then((r) => console.log('[ssr] warmed %s route=%s %dms', warm, r.route, r.ms)).catch(() => { });
+      void loadDocsSitemap()
+        .then(() => pool.sitemap())
+        .then((xml) => { sitemapCache = { xml: appendDocsSitemap(xml), at: Date.now() }; })
+        .catch(() => { });
     }).catch((error: unknown) => {
       console.error('[ssr] render pool init failed: %s', String((error as Error | null)?.stack || error));
     });
@@ -216,7 +254,7 @@ function addressNetwork(address: string): string {
   return 'mainnet';
 }
 async function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> {
-  const file = resolveStatic(pathname);
+  let file = resolveStatic(pathname);
   if (file == null) {
     res.writeHead(403, { 'Content-Type': 'text/plain' });
     res.end('Forbidden');
@@ -225,6 +263,9 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse, pathname: 
 
   let body: Buffer;
   try {
+    const info = await stat(file);
+    if (info.isDirectory())
+      file = path.join(file, 'index.html');
     body = await readFile(file);
   } catch {
     res.writeHead(404, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
@@ -248,11 +289,85 @@ async function loadShell(): Promise<string> {
   }
   return shellTemplate;
 }
-async function renderDocument(url: URL, cookieHeader: string | undefined, forBot: boolean): Promise<{ html: string; ms: number }> {
+const OG_CACHE_MAX_ENTRIES = 128;
+const OG_TTL_MS = 5 * 60 * 1000;
+const ogCache = new Map<string, { buffer: Uint8Array; status: number; at: number }>();
+async function serveOgImage(req: IncomingMessage, res: ServerResponse, url: URL, method: string | undefined): Promise<void> {
+  const stripped = url.pathname.slice(0, url.pathname.length - '/og.png'.length);
+  const path = (stripped.length > 0 ? stripped : '/') + url.search;
+  const key = config.network + '|' + path;
+  const hit = ogCache.get(key);
+  if (hit != null) {
+    if (Date.now() - hit.at <= OG_TTL_MS) {
+      res.writeHead(hit.status, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400', 'X-SSR': 'cache' });
+      res.end(method === 'HEAD' ? undefined : hit.buffer);
+      return;
+    }
+
+    ogCache.delete(key);
+  }
+
+  const quote = readCookie(req.headers.cookie, COOKIE_QUOTE);
+  const rendered = await pool.image({ path, quote });
+  const buffer = rendered.buffer ?? new Uint8Array(0);
+  const status = rendered.status ?? 200;
+  if (buffer.length > 0) {
+    if (ogCache.size >= OG_CACHE_MAX_ENTRIES)
+      ogCache.delete(ogCache.keys().next().value as string);
+
+    ogCache.set(key, { buffer, status, at: Date.now() });
+  }
+
+  res.writeHead(status, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400', 'X-SSR': 'rendered', 'X-SSR-Time': String(rendered.ms) });
+  res.end(method === 'HEAD' ? undefined : buffer);
+}
+async function renderDocument(url: URL, cookieHeader: string | undefined, forBot: boolean, markdown: boolean): Promise<{ html: string; status: number; ms: number }> {
+  const quote = readCookie(cookieHeader, COOKIE_QUOTE);
+  if (markdown) {
+    const rendered = await pool.markdown({ path: url.pathname + url.search, quote });
+    return { html: rendered.text ?? '', status: rendered.status ?? 200, ms: rendered.ms };
+  }
+
   const account = readCookie(cookieHeader, COOKIE_ACCOUNT);
-  const rendered = await pool.render({ path: url.pathname + url.search, account, quote: readCookie(cookieHeader, COOKIE_QUOTE) });
+  const rendered = await pool.render({ path: url.pathname + url.search, account, quote });
   const shell = await loadShell();
-  return { html: wrapShell(shell, rendered.html, forBot), ms: rendered.ms };
+  return { html: applyHead(wrapShell(shell, rendered.html ?? '', forBot), rendered.head ?? null), status: rendered.status ?? 200, ms: rendered.ms };
+}
+async function serveSitemap(res: ServerResponse, method: string | undefined): Promise<void> {
+  if (sitemapCache == null || Date.now() - sitemapCache.at >= SITEMAP_TTL_MS) {
+    try {
+      sitemapCache = { xml: appendDocsSitemap(await pool.sitemap()), at: Date.now() };
+    } catch (error) {
+      console.error('[ssr] sitemap generation failed: %s', String((error as Error | null)?.message || error));
+    }
+  }
+
+  if (sitemapCache == null) {
+    res.writeHead(503, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+    res.end('Sitemap unavailable');
+    return;
+  }
+
+  const body = Buffer.from(sitemapCache.xml, 'utf8');
+  res.writeHead(200, {
+    'Content-Type': 'application/xml; charset=utf-8',
+    'Cache-Control': 'public, max-age=600'
+  });
+  res.end(method === 'HEAD' ? undefined : body);
+}
+async function loadDocsSitemap(): Promise<void> {
+  try {
+    const xml = await readFile(path.join(config.distDir, 'docs', 'sitemap.xml'), 'utf8');
+    docsSitemapUrls = xml.match(/<url>[\s\S]*?<\/url>/g) ?? [];
+    console.log('[ssr] docs sitemap loaded: %d urls', docsSitemapUrls.length);
+  } catch (error) {
+    console.warn('[ssr] docs sitemap unavailable: %s', String((error as Error | null)?.message || error));
+  }
+}
+function appendDocsSitemap(xml: string): string {
+  if (docsSitemapUrls.length == 0)
+    return xml;
+  return xml.replace('</urlset>', () => docsSitemapUrls.join('') + '</urlset>');
 }
 async function serveSpaShell(res: ServerResponse, reason: string, method: string | undefined): Promise<void> {
   counters.fallbacks++;
@@ -278,12 +393,15 @@ async function serveSpaShell(res: ServerResponse, reason: string, method: string
 
 let shellMtime = 0;
 let shellTemplate: string | null = null;
+let sitemapCache: { xml: string; at: number } | null = null;
+let docsSitemapUrls: string[] = [];
 const here = path.dirname(fileURLToPath(import.meta.url));
 const walkableSegment = /(?:^|[/\\])\.{1,2}(?:[/\\]|$)/;
 const COOKIE_ACCOUNT = 'tga';
 const COOKIE_QUOTE = 'tgq';
 const HTML_TTL_MS = 15000;
 const HTML_STALE_MS = 60000;
+const SITEMAP_TTL_MS = 10 * 60 * 1000;
 const HTML_CACHE_BYTES = 48 * 1024 * 1024;
 const RENDER_TIMEOUT_MS = 20000;
 const RENDER_QUEUE_MAX = 128;
@@ -368,6 +486,55 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
     return;
   }
 
+  if (url.pathname === '/legal') {
+    res.writeHead(301, {
+      'Location': url.searchParams.get('view') == 'privacy' ? '/privacy-policy' : '/terms-of-use',
+      'Cache-Control': 'public, max-age=86400'
+    });
+    res.end();
+    return;
+  }
+
+  if (url.pathname === '/sitemap.xml') {
+    if (staticOnly || !pool.ready()) {
+      res.writeHead(503, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+      res.end('Sitemap unavailable');
+      return;
+    }
+
+    await serveSitemap(res, method);
+    return;
+  }
+
+  if (url.pathname === '/docs' || url.pathname.startsWith('/docs/')) {
+    await serveStatic(req, res, url.pathname);
+    return;
+  }
+
+  if (url.pathname === '/og.png' || url.pathname.endsWith('/og.png')) {
+    if (staticOnly || !pool.ready()) {
+      res.writeHead(503, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+      res.end('Image unavailable');
+      return;
+    }
+
+    try {
+      await serveOgImage(req, res, url, method);
+    } catch (error: unknown) {
+      console.error('[ssr] image failed for %s: %s', url.pathname, String((error as Error | null)?.stack || error));
+      if (!res.headersSent)
+        res.writeHead(500, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+      res.end('Image failed');
+    }
+
+    return;
+  }
+
+  const markdownExtension = url.pathname.toLowerCase().endsWith('.md');
+  const markdown = markdownExtension || wantsMarkdown(req);
+  if (markdownExtension)
+    url.pathname = url.pathname.slice(0, -3) || '/';
+
   if (!isDocumentRequest(url.pathname)) {
     await serveStatic(req, res, url.pathname);
     return;
@@ -376,6 +543,13 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
   const account = readCookie(req.headers.cookie, COOKIE_ACCOUNT);
   const quote = readCookie(req.headers.cookie, COOKIE_QUOTE);
   const bot = isbot(req.headers['user-agent'] || '');
+  const documentHeaders = (ssr: string, extra?: Record<string, string>): Record<string, string> => ({
+    'Content-Type': markdown ? 'text/markdown; charset=utf-8' : 'text/html; charset=utf-8',
+    'Cache-Control': 'no-cache',
+    'Vary': markdown ? 'Accept' : 'Cookie, Accept',
+    'X-SSR': ssr,
+    ...extra
+  });
   if (staticOnly) {
     await serveSpaShell(res, 'static-only', method);
     return;
@@ -386,7 +560,7 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
     return;
   }
 
-  const cacheKey = [config.network, bot ? 'bot' : 'usr', account.length > 0 ? account : '-', quote.length > 0 ? quote : '-', url.pathname + url.search].join('|');
+  const cacheKey = [config.network, markdown ? 'md' : bot ? 'bot' : 'usr', account.length > 0 ? account : '-', quote.length > 0 ? quote : '-', url.pathname + url.search].join('|');
   const cached = htmlCache.get(cacheKey);
   if (cached !== undefined) {
     const age = Date.now() - cached.at;
@@ -395,9 +569,9 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
         revalidating.add(cacheKey);
         const revalidateUrl = url;
         const revalidateCookie = req.headers.cookie;
-        renderDocument(revalidateUrl, revalidateCookie, bot)
+        renderDocument(revalidateUrl, revalidateCookie, bot, markdown)
           .then((result) => {
-            htmlCache.set(cacheKey, result.html);
+            htmlCache.set(cacheKey, result.html, result.status);
           })
           .catch(() => { })
           .finally(() => revalidating.delete(cacheKey));
@@ -408,13 +582,7 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
       else
         counters.stale++;
 
-      res.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-cache',
-        'Vary': 'Cookie',
-        'X-SSR': age < HTML_TTL_MS ? 'cache' : 'stale',
-        'X-SSR-Age': String(age)
-      });
+      res.writeHead(cached.status, documentHeaders(age < HTML_TTL_MS ? 'cache' : 'stale', { 'X-SSR-Age': String(age) }));
       res.end(method === 'HEAD' ? undefined : cached.html);
       return;
     }
@@ -423,17 +591,11 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
   counters.documents++;
   counters.inFlight++;
   try {
-    const result = await renderDocument(url, req.headers.cookie, bot);
+    const result = await renderDocument(url, req.headers.cookie, bot, markdown);
     counters.rendered++;
-    htmlCache.set(cacheKey, result.html);
+    htmlCache.set(cacheKey, result.html, result.status);
     counters.renderMsTotal += result.ms;
-    res.writeHead(200, {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-cache',
-      'Vary': 'Cookie',
-      'X-SSR': 'rendered',
-      'X-SSR-Time': String(result.ms)
-    });
+    res.writeHead(result.status, documentHeaders('rendered', { 'X-SSR-Time': String(result.ms) }));
     res.end(method === 'HEAD' ? undefined : result.html);
     if (config.verbose || result.ms > 1000)
       console.log('[ssr] rendered %s %sms', url.pathname, result.ms);

@@ -2,7 +2,7 @@
 <div align="center">
     <br />
     <img src="https://github.com/tangentcash/cash/blob/main/var/favicon.png?raw=true" alt="Tangent Protocol Logo" width="100" />
-    <h3>Tangent Cash / Wallet App</h3>
+    <h3>Tangent / Wallet App</h3>
 </div>
 <div align="center">
 
@@ -32,19 +32,18 @@ Stack: React 19 + TypeScript, Vite 5, react-router 7, Radix Themes, `tangentsdk`
 | Path | Page |
 |---|---|
 | `/` | home: balances and activity of the connected wallet |
-| `/app` | animated landing page |
 | `/configure` | settings: network, endpoints, appearance, wallet management |
 | `/explorer` | chain overview: blocks / transactions views |
 | `/block/:id` | block details (number or hash) |
 | `/transaction/:id` | transaction details and receipt events |
 | `/account/:id` | any account: balances, activity, addresses, validator data |
 | `/program/:id` | witness program details |
-| `/restore` | wallet import (passphrase + mnemonic/secret/public/address) |
 | `/interaction` | manual transaction composer: pay, withdraw, approve, configure, route, reconcile |
 | `/markets/:account?` | DEX markets list (+ wallet orders/pools views) |
 | `/market/:orderbook` | orderbook with depth chart and trading panels |
 | `/swaps/:booking?` | cross-chain swap bookings and history |
-| `/legal` | licenses |
+| `/terms-of-use` | terms of use |
+| `/privacy-policy` | privacy policy |
 | `*` | error page |
 
 ## Data layer

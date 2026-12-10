@@ -1,6 +1,6 @@
-site_name: Tangent Cash
+site_name: Tangent
 site_url: https://tangent.cash/docs
-site_description: Documentation for Tangent Cash
+site_description: Documentation for Tangent
 site_dir: 'dist/docs'
 repo_url: https://github.com/tangentcash/
 extra_css:

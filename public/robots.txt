@@ -1,9 +1,7 @@
 User-agent: *
-Sitemap: https://tangent.cash/sitemap.xml
+Allow: /
 Disallow: /configure
 Disallow: /interaction
-Disallow: /restore
-Disallow: /block
-Disallow: /transaction
-Disallow: /program
-Disallow: /swaps
+Disallow: /server
+Disallow: /healthz
+Sitemap: https://tangent.cash/sitemap.xml

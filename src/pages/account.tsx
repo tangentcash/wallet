@@ -3,7 +3,8 @@ import { useNavigate, useParams, useSearchParams, Link } from "react-router";
 import { mdiAlertCircleOutline, mdiBankOutline, mdiDatabaseOutline, mdiOpenInNew, mdiRefresh } from "@mdi/js";
 import { useCallback, useEffect, useState, useMemo, useRef } from "react";
 import { AlertBox, AlertType } from "../components/alert";
-import { AppData } from "../core/app";
+import { AppData, useSsrPageMeta, type SsrPage } from "../core/app";
+import { tipNumber } from "../core/utils";
 import { RPC, EventResolver, SummaryState } from "tangentsdk/rpc";
 import { AssetId, Chain } from "tangentsdk/algorithm";
 import { Whitelist } from "tangentsdk/whitelist";
@@ -541,7 +542,7 @@ export default function AccountPage() {
                 self && (
                   <Box id="tg-bridge-panel" style={{ marginTop: 18 }}>
                     <Vault blockchains={blockchains} blockchain={vaultBlockchain || undefined} assets={allAssets} highlight={!assets.length && !loading} initialWitnessAccounts={vaultWitnessSeed.current} actions={
-                      <Button size="3" variant="surface" style={{ flexShrink: 0, height: 'var(--space-7)' }} onClick={() => setPayOpen(true)}>Send</Button>
+                      <Button size="3" variant="surface" style={{ flexShrink: 0, height: 'var(--space-7)' }} onClick={() => setPayOpen(true)}>Spend</Button>
                     }></Vault>
                   </Box>
                 )
@@ -682,3 +683,67 @@ export default function AccountPage() {
     </Box>
   );
 }
+
+export async function loadAccountData(owner: string): Promise<Record<string, unknown> | null> {
+  const transactionCount = 16;
+  const [assetData, transactions, witnessAccounts, tip] = await Promise.all([
+    RPC.fetchAll((offset: number, count: number) => RPC.getAccountBalances(owner, offset, count)).catch(() => null),
+    RPC.getTransactionsByOwner(owner, 0, transactionCount, 0, 2).catch(() => null),
+    RPC.fetchAll((offset: number, count: number) => RPC.getWitnessAccounts(owner, offset, count)).catch(() => null),
+    tipNumber().catch(() => 0)
+  ]);
+  const scopedAddresses: string[] = Array.isArray(witnessAccounts)
+    ? [...new Set(witnessAccounts.flatMap((item) => Array.isArray(item?.addresses) ? item.addresses : []))]
+      .filter((address) => typeof address == 'string' && address.length > 0)
+    : [];
+  const [mempoolTransactions, preattestations] = await Promise.all([
+    RPC.getMempoolTransactionsByOwner(owner, 0, transactionCount, 0, 1).catch(() => null),
+    RPC.getMempoolPreattestations(0, transactionCount, { addresses: scopedAddresses, memoAccount: owner }).catch(() => null)
+  ]);
+  let balances: Record<string, unknown>[] = [];
+  if (Array.isArray(assetData)) {
+    balances = assetData
+      .sort((a, b) => new AssetId(a.asset.id).handle.localeCompare(new AssetId(b.asset.id).handle))
+      .filter((item) => item.balance?.gt(0) || item.reserve?.gt(0) || item.supply?.gt(0))
+      .map((x) => ({ ...x, contractAddress: Whitelist.contractAddressOf(x.asset) }));
+  }
+  return {
+    balances,
+    transactions: Array.isArray(transactions)
+      ? transactions.map((value) => ({ ...value, state: EventResolver.calculateSummaryState(value?.receipt?.events) }))
+      : [],
+    mempoolTransactions: Array.isArray(mempoolTransactions) ? mempoolTransactions : [],
+    preattestations: Array.isArray(preattestations) ? [...preattestations].reverse() : [],
+    witnessAccounts: Array.isArray(witnessAccounts) ? witnessAccounts : null,
+    tip: tip > 0 ? tip : null
+  };
+}
+
+export const ssr: SsrPage = {
+  load(params) {
+    const owner = params.id || '';
+    return owner.length > 0 ? loadAccountData(owner) : Promise.resolve(null);
+  },
+  meta(params, data) {
+    const owner = params.id ?? '';
+    if (owner.length == 0 || data == null)
+      return useSsrPageMeta({ title: 'Address Not Found', description: 'The requested address is invalid on the Tangent blockchain.', robots: 'noindex,nofollow', notFound: true, canonical: null });
+
+    const balances = data.balances;
+    const count = Array.isArray(balances) ? balances.length : 0;
+    const native = Array.isArray(balances)
+      ? balances.find((item) => item?.asset?.id != null && item.asset.id == new AssetId().id)
+      : null;
+    const otherCount = Math.max(count - (native != null ? 1 : 0), 0);
+    const balanceValue = native != null
+      ? `${UiUtil.toMoney(new AssetId(native.asset.id), native.supply)}${otherCount > 0 ? ` and ${otherCount} other token${otherCount > 1 ? 's' : ''}` : ''}`
+      : count > 0 ? `${count} token${count > 1 ? 's' : ''}` : null;
+    return useSsrPageMeta({
+      title: 'Address ' + UiUtil.toAddress(owner, 12),
+      titleAccent: 'Address',
+      description: `${owner} on the Tangent blockchain: ${UiUtil.toCount('asset', count)} in balances, full transaction history, associated addresses and validator data.`,
+      canonical: '/account/' + owner,
+      image: balanceValue != null ? [{ label: '', value: balanceValue }] : null
+    });
+  }
+};

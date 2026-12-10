@@ -7,7 +7,8 @@ import { AlertBox, AlertType } from "../components/alert";
 import { UiUtil, lerp } from "tangentsdk/ui";
 import { AssetId, Chain } from "tangentsdk/algorithm";
 import { RPC } from "tangentsdk/rpc";
-import { AppData } from "../core/app";
+import { AppData, useSsrPageMeta, type SsrPage } from "../core/app";
+import { tipNumber } from "../core/utils";
 import Icon from "../components/icon";
 import BigNumber from "bignumber.js";
 
@@ -309,3 +310,35 @@ export default function BlockPage() {
     )
   }
 }
+
+export const ssr: SsrPage = {
+  async load(params) {
+    const target = params.id || '';
+    const number = Number(target);
+    const [block, tip] = await Promise.all([
+      (!isNaN(number) && number > 0 ? RPC.getBlockByNumber(number, 1) : RPC.getBlockByHash(target, 1)).catch(() => null),
+      tipNumber().catch(() => 0)
+    ]);
+    if (block == null)
+      return null;
+    const child = await RPC.getBlockByNumber(block.number.toNumber() + 1).catch(() => null);
+    return { block, hasChildBlock: child != null, tip: tip > 0 ? tip : null };
+  },
+  meta(_params, data) {
+    const rawBlock = data?.block;
+    const block = rawBlock != null && typeof rawBlock == 'object' && 'number' in rawBlock
+      ? rawBlock as { number: BigNumber, hash?: string, transaction_count?: string | number | null }
+      : null;
+    if (block == null)
+      return useSsrPageMeta({ title: 'Block Not Found', description: 'The requested block does not exist on the Tangent blockchain.', robots: 'noindex,nofollow', notFound: true, canonical: null });
+
+    const number = block.number.toString();
+    const count = block.transaction_count;
+    return useSsrPageMeta({
+      title: 'Block #' + number,
+      description: `Block #${number} on the Tangent blockchain${count != null ? ` containing ${UiUtil.toCount('transaction', count)}` : ''}. View the block hash, transactions and confirmations on Tangent.`,
+      canonical: '/block/' + number,
+      image: typeof block.hash == 'string' ? [{ label: 'Block hash', value: UiUtil.toAddress(block.hash) }] : null
+    });
+  }
+};

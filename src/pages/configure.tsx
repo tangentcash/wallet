@@ -2,7 +2,7 @@ import { mdiChevronDown, mdiChevronRight, mdiDeleteOutline, mdiDownload, mdiInfo
 import { AlertDialog, Box, Button, DropdownMenu, Flex, Switch, TextField, Tooltip } from "@radix-ui/themes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertBox, AlertType } from "../components/alert";
-import { AppData, AppPermission, ConnectionState } from "../core/app";
+import { AppData, AppPermission, ConnectionState, useSsrPageMeta, type SsrPage } from "../core/app";
 import { ByteUtil, Signing } from "tangentsdk/algorithm";
 import { RPC } from "tangentsdk/rpc";
 import { UiUtil } from "tangentsdk/ui";
@@ -359,8 +359,8 @@ export default function ConfigurePage() {
             </button>
           </DropdownMenu.Trigger>
           <DropdownMenu.Content>
-            <DropdownMenu.Item onClick={() => navigate('/legal')}>Terms of use</DropdownMenu.Item>
-            <DropdownMenu.Item onClick={() => navigate('/legal?view=privacy')}>Privacy policy</DropdownMenu.Item>
+            <DropdownMenu.Item onClick={() => navigate('/terms-of-use')}>Terms of use</DropdownMenu.Item>
+            <DropdownMenu.Item onClick={() => navigate('/privacy-policy')}>Privacy policy</DropdownMenu.Item>
             <DropdownMenu.Separator></DropdownMenu.Separator>
             <DropdownMenu.Item onClick={() => window.open('https://tangent.cash/docs', '_blank')}>Documentation<span className="tiny dim" style={{ marginLeft: 'auto' }}>tangent.cash/docs</span></DropdownMenu.Item>
             <DropdownMenu.Item onClick={() => window.open('https://github.com/tangentcash', '_blank')}>Source code<span className="tiny dim" style={{ marginLeft: 'auto' }}>github.com/tangentcash</span></DropdownMenu.Item>
@@ -406,3 +406,9 @@ export default function ConfigurePage() {
     </Box>
   );
 }
+
+export const ssr: SsrPage = {
+  meta() {
+    return useSsrPageMeta({ title: 'App Settings', description: 'Tangent application settings.', robots: 'noindex,nofollow' });
+  }
+};

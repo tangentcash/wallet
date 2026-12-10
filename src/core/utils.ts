@@ -1,7 +1,17 @@
 import { AssetId } from "tangentsdk/algorithm";
+import { RPC } from "tangentsdk/rpc";
 import { UiUtil } from "tangentsdk/ui";
 import { Exchange } from "./exchange";
 import BigNumber from "bignumber.js";
+
+export async function tipNumber(): Promise<number> {
+  const value = await RPC.getBlockTipNumber();
+  if (typeof value == 'string')
+    return new BigNumber(value, 16).toNumber();
+  if (BigNumber.isBigNumber(value))
+    return (value as BigNumber).toNumber();
+  return Number(value) || 0;
+}
 
 export function toChainAssetSymbol(asset: AssetId): string {
   return asset.token ? (asset.chain ? asset.chain + ' ' : '') + asset.token : (asset.chain || UiUtil.toAssetSymbol(asset));
