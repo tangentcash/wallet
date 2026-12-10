@@ -75,7 +75,7 @@ function isDocumentRequest(pathname: string): boolean {
   return extension === '' || extension === '.html';
 }
 function wantsMarkdown(req: IncomingMessage): boolean {
-  return /(^|,)\s*text\/markdown\s*(;|$)/i.test(req.headers.accept || '');
+  return /(^|,)\s*text\/markdown\s*(?:[;,]|\s*$)/i.test(req.headers.accept || '');
 }
 function isWalkable(rawUrl: string): boolean {
   const candidates = [rawUrl];
@@ -351,7 +351,7 @@ async function serveSitemap(res: ServerResponse, method: string | undefined): Pr
   const body = Buffer.from(sitemapCache.xml, 'utf8');
   res.writeHead(200, {
     'Content-Type': 'application/xml; charset=utf-8',
-    'Cache-Control': 'public, max-age=600'
+    'Cache-Control': 'public, max-age=3600'
   });
   res.end(method === 'HEAD' ? undefined : body);
 }
@@ -543,9 +543,11 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
   const account = readCookie(req.headers.cookie, COOKIE_ACCOUNT);
   const quote = readCookie(req.headers.cookie, COOKIE_QUOTE);
   const bot = isbot(req.headers['user-agent'] || '');
-  const documentHeaders = (ssr: string, extra?: Record<string, string>): Record<string, string> => ({
+  const anonymous = account.length == 0 && quote.length == 0;
+  const legalPage = url.pathname == '/terms-of-use' || url.pathname == '/privacy-policy';
+  const documentHeaders = (ssr: string, status: number, extra?: Record<string, string>): Record<string, string> => ({
     'Content-Type': markdown ? 'text/markdown; charset=utf-8' : 'text/html; charset=utf-8',
-    'Cache-Control': 'no-cache',
+    'Cache-Control': status == 200 && anonymous && !bot ? (legalPage ? 'public, max-age=3600, stale-while-revalidate=86400' : 'public, max-age=60, stale-while-revalidate=600') : 'no-cache',
     'Vary': markdown ? 'Accept' : 'Cookie, Accept',
     'X-SSR': ssr,
     ...extra
@@ -582,7 +584,7 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
       else
         counters.stale++;
 
-      res.writeHead(cached.status, documentHeaders(age < HTML_TTL_MS ? 'cache' : 'stale', { 'X-SSR-Age': String(age) }));
+      res.writeHead(cached.status, documentHeaders(age < HTML_TTL_MS ? 'cache' : 'stale', cached.status, { 'X-SSR-Age': String(age) }));
       res.end(method === 'HEAD' ? undefined : cached.html);
       return;
     }
@@ -595,7 +597,7 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
     counters.rendered++;
     htmlCache.set(cacheKey, result.html, result.status);
     counters.renderMsTotal += result.ms;
-    res.writeHead(result.status, documentHeaders('rendered', { 'X-SSR-Time': String(result.ms) }));
+    res.writeHead(result.status, documentHeaders('rendered', result.status, { 'X-SSR-Time': String(result.ms) }));
     res.end(method === 'HEAD' ? undefined : result.html);
     if (config.verbose || result.ms > 1000)
       console.log('[ssr] rendered %s %sms', url.pathname, result.ms);

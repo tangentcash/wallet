@@ -11,7 +11,7 @@ import { Exchange, Balance, Order, Pool, Cursor, AggregatedPair, OrderSide, Rout
 import { useEffectAsync, useDebouncedEventTick } from "../../core/react";
 import { AppData, useSsrPageMeta, type SsrPage } from "../../core/app";
 import { mdiMagnify } from "@mdi/js";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { AppStorage } from "../../core/storage";
 import { AlertBox, AlertType } from "../../components/alert";
 import { AssetImage } from "../../components/asset-image";
@@ -902,7 +902,6 @@ function MarketExplorer(props: {
   onPair?: (pair: { primary: AssetId | null, secondary: AssetId | null }) => void
   refreshKey?: number
 }) {
-  const navigate = useNavigate();
   const [launchablePair, setLaunchablePair] = useState<AggregatedPair | null>(null);
   const [mockPairs, setMockPairs] = useState<MockPairEntry[]>(() => { const loaded = loadMockPairs(); persistMockPairs(loaded); return loaded; });
   const [pairs, setPairs] = useState<{ pair: AggregatedPair, whitelisted: boolean, cached: boolean }[]>((AppData.ssr?.pairs as AggregatedPair[] | undefined) != null ? processMarketPairs(AppData.ssr?.pairs as AggregatedPair[]) : []);
@@ -1122,7 +1121,7 @@ function MarketExplorer(props: {
           <div className="pair-list">
             {
               pairsFilter.map((item) =>
-                <button className="pair-row fx-in" key={item.pair.id.toString() + ':' + item.pair.primaryAsset.id} onClick={() => navigate(`/market/${Exchange.toOrderbookQuery(item.pair.primaryAsset, item.pair.secondaryAsset)}`)}>
+                <Link className="pair-row fx-in" key={item.pair.id.toString() + ':' + item.pair.primaryAsset.id} to={`/market/${Exchange.toOrderbookQuery(item.pair.primaryAsset, item.pair.secondaryAsset)}`}>
                   <span style={{ position: 'relative', width: 45, height: 45, flex: 'none' }}>
                     <AssetImage asset={item.pair.primaryAsset} size="3" iconSize="36px"></AssetImage>
                     <AssetImage asset={item.pair.secondaryAsset} size="1" iconSize="22px" style={{ position: 'absolute', bottom: 0, right: 0, border: '2px solid var(--card)', borderRadius: '50%' }}></AssetImage>
@@ -1141,7 +1140,7 @@ function MarketExplorer(props: {
                     <div style={{ fontWeight: 750, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{ toFancyMoney(item.pair.secondaryAsset, item.pair.price.close) }</div>
                     <div className="tiny dim num">{ toFancyMoney(item.pair.secondaryAsset, (item.pair.price.close || new BigNumber(0)).minus(item.pair.price.open || new BigNumber(0)), true) } | <span style={{ color: (item.pair.price.open || new BigNumber(0)).gt(item.pair.price.close || new BigNumber(0)) ? 'var(--down)' : ((item.pair.price.open || new BigNumber(0)).eq(item.pair.price.close || new BigNumber(0)) ? undefined : 'var(--lime)') }}>{ UiUtil.toPercentageDelta(item.pair.price.open || new BigNumber(0), item.pair.price.close || new BigNumber(0)) }</span></div>
                   </div>
-                </button>)
+                </Link>)
             }
             {
               loading && !pairsFilter.length &&

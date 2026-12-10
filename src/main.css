@@ -2918,7 +2918,7 @@ button.rt-Trigger.srow, button.rt-ResetAlertDialogTrigger.srow {
   transition: transform 0.25s cubic-bezier(.34, 1.56, .64, 1);
 }
 
-button.pair-row:active {
+.pair-row:active {
   transform: scale(.98);
 }
 
@@ -4056,6 +4056,8 @@ button.btn-simfail:disabled {
   gap: 12px;
   padding: 12px 14px;
   cursor: pointer;
+  color: inherit;
+  text-decoration: none;
   transition: transform 130ms cubic-bezier(0.34, 1.8, 0.5, 1), background .1s;
 }
 

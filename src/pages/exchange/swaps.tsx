@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, type ComponentProps, type ComponentType, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { AssetId, ByteUtil, Chain, Hashing, Seckey, Signing, Uint256 } from 'tangentsdk/algorithm';
 import { Stream, Viewable } from 'tangentsdk/serialization';
 import { UiUtil } from 'tangentsdk/ui';
@@ -388,7 +388,6 @@ function SlippageGear({ slippage, setSlippage, error }: { slippage: string, setS
   </Dialog.Root>;
 }
 function SwapHistory() {
-  const navigate = useNavigate();
   const equity = useEquity();
   const [mode, setMode] = useState<'all' | 'mine'>('all');
   const seededHistory = useRef<Booking[] | null>((AppData.ssr?.history as Booking[] | undefined) ?? null);
@@ -486,17 +485,17 @@ function SwapHistory() {
           const pay = assetIdOf(row.asset);
           const out = row.outAsset != null ? assetIdOf(row.outAsset) : null;
           const fiat = fiatValue(equity, pay, row.amount);
-          return <div className="card ams-hist-row fx-in" key={row.id} onClick={() => navigate(`/swaps/${bookingQuery(pay, row.amount)}`)}>
+          return <Link className="card ams-hist-row fx-in" key={row.id} to={`/swaps/${bookingQuery(pay, row.amount)}`}>
             <div className="ams-hist-icons">
               <AssetImage asset={new AssetId(pay)} size="2" style={{ width: 40, height: 40 }}></AssetImage>
               {out != null ? <span className="ams-hist-badge"><AssetImage asset={new AssetId(out)} size="1" style={{ width: 18, height: 18 }}></AssetImage></span> : null}
             </div>
             <div className="ams-hist-text">
-              <div className="ams-hist-main">{toFancyMoney(null, row.amount)} {symbolOf(pay)}{out != null ? <><Icon path={mdiArrowRight} size={0.7}></Icon>{toFancyMoney(null, row.outAmount ?? '0')} {symbolOf(out)}</> : null}</div>
+              <div className="ams-hist-main">{toFancyMoney(null, row.amount)} {symbolOf(pay)}{out != null ? <><Icon path={mdiArrowRight} size={0.7}></Icon>{' '}{toFancyMoney(null, row.outAmount ?? '0')} {symbolOf(out)}</> : null}</div>
               <div style={{ marginTop: '1px', fontSize: '10.5px', color: 'var(--text-3)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{leftOf(row)}{fiat != null ? <span> · {fiat}</span> : null}</div>
             </div>
             <span className={'ams-chip ams-chip-' + tone}>{pulse ? <span className="ams-chip-dot pulse"></span> : null}{label}</span>
-          </div>;
+          </Link>;
         })}
       </div>
     </InfiniteScroll>
