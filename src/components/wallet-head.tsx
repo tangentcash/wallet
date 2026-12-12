@@ -57,7 +57,7 @@ function SearchField(props: { search: 'explorer' | 'market', onClose: () => void
   const searchPlaceholder = props.search == 'market' ? 'Address' : 'Address, hash or block';
   return (
     <form action="" onSubmit={(e) => { e.preventDefault(); navigateToSearch(); }}>
-      <div className="search" style={{ height: 44 }}>
+      <div className="search on-page" style={{ height: 44 }}>
         <Icon path={mdiMagnify} size={0.85}></Icon>
         <input className="mono" placeholder={searchPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} readOnly={searchLoading} ref={searchInput} autoFocus onKeyDown={(e) => { if (e.key == 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); navigateToSearch(); } }} />
       </div>
@@ -205,7 +205,7 @@ export function WalletHead(props: { address?: string | null, self: boolean, sear
       </Dialog.Root>
       {
         !props.hideExplorer &&
-        <button className="icon-btn" title="Search blockchain" onClick={() => navigate('/explorer')}><Icon path={mdiMagnify} size={1}></Icon></button>
+        <button className="icon-btn on-page" title="Search blockchain" onClick={() => navigate('/explorer')}><Icon path={mdiMagnify} size={1}></Icon></button>
       }
       { props.children }
     </div>

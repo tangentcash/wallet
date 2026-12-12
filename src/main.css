@@ -231,7 +231,6 @@ body {
   --tx-broadcast: #DB2777;
   --tx-anticast: #9A6420;
   --tx-attestate: #059669;
-  background: #F2F4F3;
   color-scheme: light;
 }
 
@@ -556,7 +555,7 @@ button.rt-Trigger.token-select {
   flex: none;
 }
 
-.rt-DialogOverlay, .rt-AlertDialogOverlay {
+.rt-DialogOverlay::before, .rt-AlertDialogOverlay::before {
   background-color: rgba(4, 6, 5, 0.62);
   backdrop-filter: blur(2px);
 }
@@ -2679,6 +2678,60 @@ button.btn-cta.rt-Button {
   justify-content: center;
 }
 
+.radix-themes.light .segmented.on-page {
+  background: var(--elev);
+}
+
+.radix-themes.light .search.on-page,
+.radix-themes.light .rt-TextFieldRoot.on-page,
+.radix-themes.light .rt-TextAreaRoot.on-page,
+.radix-themes.light .rt-SelectTrigger.on-page {
+  background: var(--card);
+}
+
+.radix-themes.light .rt-SelectTrigger.on-page:hover {
+  background-color: color-mix(in srgb, var(--gray-3) 55%, #FFFFFF);
+}
+
+.radix-themes.light .rt-SegmentedControlRoot.on-page {
+  background-color: var(--elev);
+  background-image: none;
+}
+
+.radix-themes.light .rt-SegmentedControlRoot.on-page .rt-SegmentedControlIndicator::before {
+  background-color: #FFFFFF;
+  box-shadow: none;
+}
+
+.radix-themes.light .chart-bare .rt-SelectTrigger {
+  background-color: var(--card);
+}
+
+.radix-themes.light .chart-bare .rt-SelectTrigger:hover {
+  background-color: color-mix(in srgb, var(--gray-3) 55%, #FFFFFF);
+}
+
+.radix-themes.light .restore-wrap .rt-TextFieldRoot.restore-input {
+  background: var(--card);
+}
+
+.radix-themes.light .icon-btn.on-page {
+  background: var(--card);
+}
+
+.radix-themes.light .icon-btn.on-page:hover {
+  background: color-mix(in srgb, var(--gray-3) 55%, #FFFFFF);
+}
+
+.radix-themes.light .rt-Button.on-page {
+  background-color: var(--card);
+  color: var(--text);
+}
+
+.radix-themes.light .rt-Button.on-page:hover {
+  background-color: color-mix(in srgb, var(--gray-3) 55%, #FFFFFF);
+}
+
 .srow {
   display: flex;
   align-items: center;
@@ -4344,6 +4397,27 @@ button.btn-simfail:disabled {
   transform: translateY(-3px);
   background: var(--card-2);
   box-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.65);
+}
+
+.radix-themes.light .landing-card:hover {
+  background: var(--card);
+  box-shadow: 0 8px 22px -14px rgba(16, 19, 18, 0.14);
+}
+
+.radix-themes.light .landing-card:hover .landing-icon {
+  color: #FFFFFF;
+}
+
+.radix-themes.light .landing-lime .landing-icon {
+  color: var(--lime);
+}
+
+.radix-themes.light .landing-lime .landing-card-arrow {
+  color: var(--lime);
+}
+
+.radix-themes.light .landing-lime:hover .landing-icon {
+  color: var(--ink);
 }
 
 .landing-icon {

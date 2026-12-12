@@ -5,8 +5,8 @@ import { RPC } from "tangentsdk/rpc";
 import { AppData, type SsrPage } from "../core/app";
 import Icon from "../components/icon";
 
-const SECTIONS = [
-  { to: '/swaps', icon: mdiAtom, color: 'var(--lime-solid)', title: 'Swap coins', desc: 'Turn one coin into another in a single click — settled on-chain, never custodied.' },
+const SECTIONS: { to: string, icon: string, color: string, title: string, desc: string, lime?: boolean }[] = [
+  { to: '/swaps', icon: mdiAtom, color: 'var(--lime-solid)', title: 'Swap coins', desc: 'Turn one coin into another in a single click — settled on-chain, never custodied.', lime: true },
   { to: '/markets', icon: mdiChartTimelineVariantShimmer, color: 'var(--tx-broadcast)', title: 'Buy & sell', desc: 'Live markets for BTC, ETH and friends — trade against USDC.' },
   { to: '/markets?view=market-delegated-pools', icon: mdiPiggyBank, color: 'var(--warn)', title: 'Earn fees', desc: 'Lend your coins to a market and collect a cut of every trade.' },
   { to: '/explorer', icon: mdiDelta, color: 'var(--info)', title: 'Browse the chain', desc: 'See blocks and transactions the moment they land.' }
@@ -41,7 +41,7 @@ export default function Landing(): ReactNode {
       </div>
       <div className="landing-grid">
         {SECTIONS.map((section, index) =>
-          <Link key={section.to} to={section.to} className="landing-card fx-in" style={{ animationDelay: `${80 + index * 70}ms`, '--accent': section.color } as CSSProperties}>
+          <Link key={section.to} to={section.to} className={"landing-card fx-in" + (section.lime ? ' landing-lime' : '')} style={{ animationDelay: `${80 + index * 70}ms`, '--accent': section.color } as CSSProperties}>
             <span className="landing-icon"><Icon path={section.icon} size={1.05}></Icon></span>
             <span className="landing-card-title">{section.title}</span>
             <span className="landing-card-desc">{section.desc}</span>

@@ -843,7 +843,7 @@ export default function OrderbookPage() {
       }
       {
         mobile &&
-        <SegmentedControl.Root value={tab} radius="full" size="3" style={{ margin: '16px 0 0' }} onValueChange={(value) => {
+        <SegmentedControl.Root className="on-page" value={tab} radius="full" size="3" style={{ margin: '16px 0 0' }} onValueChange={(value) => {
           updateTab(value as typeof tab);
           setPreset(null);
         }}>
@@ -874,7 +874,7 @@ export default function OrderbookPage() {
         <div style={{ width: mobile ? '100%' : 'clamp(380px, 33%, 440px)', flex: 'none', minWidth: 0 }}>
           {
             !mobile &&
-            <SegmentedControl.Root value={vTab} radius="full" size="3" style={{ marginBottom: 14 }} onValueChange={(value) => {
+            <SegmentedControl.Root className="on-page" value={vTab} radius="full" size="3" style={{ marginBottom: 14 }} onValueChange={(value) => {
               updateTab(value as typeof tab);
               setPreset(null);
             }}>

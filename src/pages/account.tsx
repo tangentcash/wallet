@@ -405,7 +405,7 @@ export default function AccountPage() {
         loading && !assets.length && !transactions.length &&
         <>
           <div className="skel" style={{ height: 44, width: 180 }}></div>
-          <div className="segmented" style={{ marginTop: 18 }}><button></button><button></button><button></button></div>
+          <div className="segmented on-page" style={{ marginTop: 18 }}><button></button><button></button><button></button></div>
           <Card style={{ padding: '6px 18px' }}>
             <div className="asset-row"><span className="skel" style={{ width: 40, height: 40, borderRadius: '50%' }}></span><div style={{ flex: 1 }}><div className="skel skel-line" style={{ width: '46%', margin: 0 }}></div><div className="skel skel-line" style={{ width: '70%' }}></div></div><div className="skel skel-line" style={{ width: 88, margin: 0 }}></div></div>
             <div className="asset-row"><span className="skel" style={{ width: 40, height: 40, borderRadius: '50%' }}></span><div style={{ flex: 1 }}><div className="skel skel-line" style={{ width: '52%', margin: 0 }}></div><div className="skel skel-line" style={{ width: '64%' }}></div></div><div className="skel skel-line" style={{ width: 96, margin: 0 }}></div></div>
@@ -439,7 +439,7 @@ export default function AccountPage() {
             { transactions.length ? UiUtil.toCount('transaction', transactions.length) + ' shown' : 'No transactions yet' }
           </div>
 
-          <SegmentedControl.Root value={control} radius="full" size="3" mt="4" mb="4" onValueChange={(value) => setSearch({ view: value == 'address' ? 'address' : value == 'storage' ? 'data' : 'balance' })}>
+          <SegmentedControl.Root className="on-page" value={control} radius="full" size="3" mt="4" mb="4" onValueChange={(value) => setSearch({ view: value == 'address' ? 'address' : value == 'storage' ? 'data' : 'balance' })}>
             <SegmentedControl.Item value="address">
               <Flex gap="2" align="center">
                 { loading && control == 'address' && <Spinner /> }
@@ -536,13 +536,13 @@ export default function AccountPage() {
               }
               {
                 !self &&
-                <Button variant="surface" className="btn-block" size="3" mt="4" onClick={() => setPayOpen(true)}>Send to this account</Button>
+                <Button variant="surface" className="btn-block on-page" size="3" mt="4" onClick={() => setPayOpen(true)}>Send to this account</Button>
               }
               {
                 self && (
                   <Box id="tg-bridge-panel" style={{ marginTop: 18 }}>
                     <Vault blockchains={blockchains} blockchain={vaultBlockchain || undefined} assets={allAssets} highlight={!assets.length && !loading} initialWitnessAccounts={vaultWitnessSeed.current} actions={
-                      <Button size="3" variant="surface" style={{ flexShrink: 0, height: 'var(--space-7)' }} onClick={() => setPayOpen(true)}>Spend</Button>
+                      <Button size="3" variant="surface" className="on-page" style={{ flexShrink: 0, height: 'var(--space-7)' }} onClick={() => setPayOpen(true)}>Spend</Button>
                     }></Vault>
                   </Box>
                 )
@@ -650,7 +650,7 @@ export default function AccountPage() {
               }
               {
                 self &&
-                <Button variant="surface" className="btn-block" size="3" mt="4" onClick={() => setSetupOpen(true)}>Modify account data</Button>
+                <Button variant="surface" className="btn-block on-page" size="3" mt="4" onClick={() => setSetupOpen(true)}>Modify account data</Button>
               }
             </Tabs.Content>
           </Tabs.Root>

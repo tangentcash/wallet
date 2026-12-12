@@ -561,7 +561,7 @@ export default function InteractionPage() {
     <Box>
       <WalletHead address={ownerAddress} self={true} search="explorer" hideExplorer>
         <Tooltip content="Advanced mode">
-          <button className="icon-btn" aria-label="Advanced mode" style={proMode ? { background: 'var(--lime-dim)', color: 'var(--lime)' } : undefined} onClick={() => setProMode(!proMode)}>
+          <button className="icon-btn on-page" aria-label="Advanced mode" style={proMode ? { background: 'var(--lime-dim)', color: 'var(--lime)' } : undefined} onClick={() => setProMode(!proMode)}>
             <Icon path={mdiProfessionalHexagon} size={0.9}></Icon>
           </button>
         </Tooltip>

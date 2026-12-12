@@ -246,7 +246,7 @@ export default function ExplorerPage() {
         <span className="badge ok">LIVE</span>
       </div>
       <form action="" onSubmit={(e) => { e.preventDefault(); navigateToSearch(); }}>
-        <div className="search" style={{ height: 52, marginTop: 14 }}>
+        <div className="search on-page" style={{ height: 52, marginTop: 14 }}>
           <Icon path={mdiMagnify} size={1}></Icon>
           <input className="mono" placeholder="Address, hash or block" value={subject} onChange={(e) => setSubject(e.target.value)} readOnly={loading} ref={searchInput} onKeyDown={(e) => {
             if (e.key == 'Enter') {
@@ -256,7 +256,7 @@ export default function ExplorerPage() {
           }}></input>
         </div>
       </form>
-      <SegmentedControl.Root value={ tab } radius="full" size="3" my="4" onValueChange={(v) => setSearch({ view: v })}>
+      <SegmentedControl.Root className="on-page" value={ tab } radius="full" size="3" my="4" onValueChange={(v) => setSearch({ view: v })}>
         <SegmentedControl.Item value="blocks">Blocks</SegmentedControl.Item>
         <SegmentedControl.Item value="transactions">Transactions</SegmentedControl.Item>
         <SegmentedControl.Item value="vaults">Vaults</SegmentedControl.Item>
@@ -315,7 +315,7 @@ export default function ExplorerPage() {
         <>
           <Box mb="4">
             <Select.Root size="3" value={asset ? asset.id : '!'} onValueChange={(e) => { const next = e.length > 0 && e != '!' ? new AssetId(e) : null; setAsset(next); setSearch(next != null ? { view: 'vaults', asset: next.id } : { view: 'vaults' }); }}>
-              <Select.Trigger style={{ width: '100%' }} placeholder="Select network" />
+              <Select.Trigger className="on-page" style={{ width: '100%' }} placeholder="Select network" />
               <Select.Content>
                 <Select.Item value="!">Select network</Select.Item>
                 {

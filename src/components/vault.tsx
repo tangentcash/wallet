@@ -263,7 +263,7 @@ export default function Vault(props: { blockchains: any[], assets: any[], blockc
             setWc(prev => prev ? { modal: false, lazy: false, custom: false, session: null, symbol: null, token: null, amount: '' } : null);
             setBlockchainIndex(parseInt(e));
           }}>
-            <Select.Trigger className={ props.highlight ? 'soft-highlight' : undefined } style={{ width: '100%', flexShrink: 'initial' }} placeholder="Network / token standard" />
+            <Select.Trigger className={ (props.highlight ? 'soft-highlight ' : '') + 'on-page' } style={{ width: '100%', flexShrink: 'initial' }} placeholder="Network / token standard" />
             <Select.Content color="gray">
               <Select.Group>
                 <Select.Label>
@@ -289,7 +289,7 @@ export default function Vault(props: { blockchains: any[], assets: any[], blockc
           {
             blockchain != null &&
             <div style={{ marginTop: 12 }}>
-            <SegmentedControl.Root value={mode} radius="full" size="3" onValueChange={(value) => setMode(value as 'in' | 'out')}>
+            <SegmentedControl.Root className="on-page" value={mode} radius="full" size="3" onValueChange={(value) => setMode(value as 'in' | 'out')}>
               <SegmentedControl.Item value="in">Top up</SegmentedControl.Item>
               <SegmentedControl.Item value="out">Send</SegmentedControl.Item>
             </SegmentedControl.Root>

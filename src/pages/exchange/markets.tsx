@@ -1114,7 +1114,7 @@ function MarketExplorer(props: {
       {
         props.type == 'pairs' &&
         <>
-          <div className="search" style={{ height: 44, margin: '2px 0 14px' }}>
+          <div className="search on-page" style={{ height: 44, margin: '2px 0 14px' }}>
             <Icon path={mdiMagnify} size={0.85}></Icon>
             <input placeholder="Search pairs: BTC / USDC" value={text} onChange={(e) => setText(e.target.value)} />
           </div>
@@ -1559,7 +1559,7 @@ export default function PortfolioPage() {
         <WalletNavigator address={baseAddress} available={viewer == 'wallet' ? availableOnly : false} readOnly={readOnly} todayProfits={todayProfits} initialAssets={(AppData.ssr?.balances as CachedBalance[] | null | undefined) ?? null} onTodayProfitsChange={setTodayProfits} onSync={() => setViewPull((prev) => prev + 1)} onAssetsChange={(value: CachedBalance[] | ((prev: CachedBalance[]) => CachedBalance[])) => { setAssets(value); setAssetsReady(true); }} onBalancesSettled={() => setBalancesSettled(true)}></WalletNavigator>
       </Box>
       <Box style={{ marginTop: 2 }}>
-        <SegmentedControl.Root value={tab} radius="full" size="3" mb="4" onValueChange={(value) => openTab(value as 'trade' | 'swap' | 'earn' | 'wallet')}>
+        <SegmentedControl.Root className="on-page" value={tab} radius="full" size="3" mb="4" onValueChange={(value) => openTab(value as 'trade' | 'swap' | 'earn' | 'wallet')}>
           <SegmentedControl.Item value="trade"><Text size="2">Trade</Text></SegmentedControl.Item>
           <SegmentedControl.Item value="swap"><Text size="2">Swap</Text></SegmentedControl.Item>
           <SegmentedControl.Item value="earn"><Text size="2">Earn</Text></SegmentedControl.Item>
