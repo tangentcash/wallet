@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, type ComponentProps, type ComponentType, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, type ComponentProps, type ComponentType, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { AssetId, ByteUtil, Chain, Hashing, Seckey, Signing, Uint256 } from 'tangentsdk/algorithm';
 import { Stream, Viewable } from 'tangentsdk/serialization';
@@ -10,7 +10,7 @@ import { mdiAlertCircleOutline, mdiArrowRight, mdiCheck, mdiCheckDecagram, mdiCl
 import { Button, Dialog, Select } from '@radix-ui/themes';
 import { AlertBox, AlertType } from '../../components/alert';
 import { Booking, BridgeQuote, SwapPreview, SwapLeg, SendQuota, Exchange } from '../../core/exchange';
-import { BigStorage } from '../../core/storage';
+import { AppStorage, BigStorage } from '../../core/storage';
 import { useEffectAsync } from '../../core/react';
 import { AppData, useSsrPageMeta, type SsrPage } from "../../core/app";
 import { toFancyMoney } from '../../core/utils';
@@ -366,7 +366,7 @@ async function quoteFeeLeg(outAssetId: string, bridge: Bridge | null, received: 
   }
 }
 
-function SlippageGear({ slippage, setSlippage, error }: { slippage: string, setSlippage: (value: string) => void, error?: string | null }) {
+function SlippageGear({ slippage, setSlippage, error, warn }: { slippage: string, setSlippage: (value: string) => void, error?: string | null, warn?: boolean }) {
   return <Dialog.Root>
     <Dialog.Trigger><button className="ams-gear" title="Slippage"><Icon path={mdiCog} size={1.1}></Icon></button></Dialog.Trigger>
     <Dialog.Content className="sheet-content" maxWidth="360px">
@@ -380,7 +380,7 @@ function SlippageGear({ slippage, setSlippage, error }: { slippage: string, setS
           {['0.25', '0.50', '1.00'].map((preset) => <button key={preset} className={'pct' + (slippage == preset ? ' hot' : '')} onClick={() => setSlippage(preset)}>{preset}</button>)}
         </span>
       </div>
-      {error != null ? <div className="ams-error">{error}</div> : null}
+      {error != null ? <div className={'ams-error' + (warn != null && warn ? ' ams-error-warn' : '')}>{error}</div> : null}
       <Dialog.Close>
         <Button className="btn-brand btn-block" color="jade" style={{ marginTop: 16, height: 42, fontWeight: 700 }}>Done</Button>
       </Dialog.Close>
@@ -398,7 +398,6 @@ function SwapHistory() {
   const busy = useRef(false);
   const findRun = useRef(0);
   const myKeys = useRef<string[] | null>(null);
-  const [tip, setTip] = useState<number | null>(Exchange.tip);
   const find = useCallback(async () => {
     if (busy.current)
       return;
@@ -439,39 +438,16 @@ function SwapHistory() {
     setRows([]);
     await find();
   }, [mode]);
-  useEffect(() => {
-    const onChain = (event: Event) => {
-      const block = Number((event as CustomEvent).detail?.tip);
-      if (Number.isFinite(block))
-        setTip(block);
-    };
-    const onReady = () => setTip(Exchange.tip);
-
-    if (Exchange.tip != null)
-      setTip(Exchange.tip);
-    window.addEventListener('update:chain', onChain);
-    window.addEventListener('exchange:ready', onReady);
-    return () => {
-      window.removeEventListener('update:chain', onChain);
-      window.removeEventListener('exchange:ready', onReady);
-    };
-  }, []);
   if (rows.length < 1 && mode == 'all' && more)
     return null;
 
-  const leftOf = (row: Booking): string => {
-    if (row.status == 'finalized' || row.status == 'expired')
-      return '0m left';
+  const wordsOf = (row: Booking): string => {
+    const from = symbolOf(assetIdOf(row.asset));
+    const to = row.outAsset != null ? symbolOf(assetIdOf(row.outAsset)) : null;
+    if (row.status == 'expired')
+      return `Swap of ${from} expired`;
 
-    const blocksLeft = tip != null ? Number(row.expiresBlock) - tip : null;
-    if (blocksLeft == null)
-      return '…';
-
-    if (blocksLeft <= 0)
-      return '0m left';
-
-    const minutes = Math.floor((blocksLeft * Chain.policy.BLOCK_TIME / 1000) / 60);
-    return (minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`) + ' left';
+    return to != null ? `Swap ${from} into ${to}` : `Swap ${from}`;
   };
   return <div className="ams-hist fx-in">
     <div className="ams-hist-head"><Icon path={mdiHistory} size={0.8}></Icon>{mode == 'mine' ? 'My swaps' : 'Recent swaps'}<span className="ams-hist-switch"><button className={'ams-hist-seg' + (mode == 'all' ? ' on' : '')} onClick={() => setMode('all')}>All</button><button className={'ams-hist-seg' + (mode == 'mine' ? ' on' : '')} onClick={() => setMode('mine')}>Mine</button></span></div>
@@ -492,7 +468,7 @@ function SwapHistory() {
             </div>
             <div className="ams-hist-text">
               <div className="ams-hist-main">{toFancyMoney(null, row.amount)} {symbolOf(pay)}{out != null ? <><Icon path={mdiArrowRight} size={0.7}></Icon>{' '}{toFancyMoney(null, row.outAmount ?? '0')} {symbolOf(out)}</> : null}</div>
-              <div style={{ marginTop: '1px', fontSize: '10.5px', color: 'var(--text-3)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{leftOf(row)}{fiat != null ? <span> · {fiat}</span> : null}</div>
+              <div style={{ marginTop: '1px', fontSize: '10.5px', color: 'var(--text-3)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{wordsOf(row)}{fiat != null ? <span> · {fiat}</span> : null}</div>
             </div>
             <span className={'ams-chip ams-chip-' + tone}>{pulse ? <span className="ams-chip-dot pulse"></span> : null}{label}</span>
           </Link>;
@@ -501,6 +477,7 @@ function SwapHistory() {
     </InfiniteScroll>
   </div>;
 }
+const SWAP_SELECTION = '__swap_selection__';
 function NewSwap() {
   const navigate = useNavigate();
   const equity = useEquity();
@@ -527,6 +504,35 @@ function NewSwap() {
   }, []);
   const [payAsset, setPayAsset] = useState<AssetId | null>(prefill.pay);
   const [receiveAsset, setReceiveAsset] = useState<AssetId | null>(prefill.recv);
+  useEffect(() => {
+    const saved = AppStorage.get(SWAP_SELECTION) as { pay?: string, recv?: string } | null;
+    if (saved == null)
+      return;
+
+    const restore = (id?: string): AssetId | null => {
+      try {
+        return id != null && id.length > 0 ? new AssetId(id) : null;
+      } catch {
+        return null;
+      }
+    };
+
+    if (payAsset == null) {
+      const pay = restore(saved.pay);
+      if (pay != null)
+        setPayAsset(pay);
+    }
+
+    if (receiveAsset == null) {
+      const recv = restore(saved.recv);
+      if (recv != null)
+        setReceiveAsset(recv);
+    }
+  }, []);
+  useEffect(() => {
+    if (payAsset != null && receiveAsset != null)
+      AppStorage.set(SWAP_SELECTION, { pay: payAsset.id, recv: receiveAsset.id });
+  }, [payAsset, receiveAsset]);
   const [amountIn, setAmountIn] = useState<string>(prefill.amount);
   const [slippage, setSlippage] = useState('0.50');
   const slippageOk = useMemo(() => /^\d*\.?\d+$/.test(slippage) && new BigNumber(slippage).gte(0) && new BigNumber(slippage).lte(50), [slippage]);
@@ -549,15 +555,24 @@ function NewSwap() {
   }, [quote, bridge?.feeRate]);
   const addressError = useMemo(() => routingError(destinationChain, routing), [destinationChain, routing]);
   const feeError = useMemo((): string | null => {
-    if (receiveAsset == null || quote == null || quote.received == null || bridge == null || quote.capped)
+    if (receiveAsset == null || quote == null || bridge == null || quote.capped || new BigNumber(amountIn || '0').lte(0))
       return null;
+
+    if (quote.received == null)
+      return quoting ? null : 'no route found for this pair right now';
 
     const base = baseOfAsset(receiveAsset.id);
     if (base == null || base == receiveAsset.id)
       return null;
 
-    return quote.feeLegs.length < 1 ? 'no market route to pay the bridge fee for this output' : null;
-  }, [receiveAsset, quote, bridge]);
+    if (quote.feeLegs.length < 1)
+      return 'no market route to pay the bridge fee for this output';
+
+    if (new BigNumber(netReceived ?? '0').lte(0))
+      return `too small to receive — the ${bridge.chain} network fee of ${toFancyMoney(null, bridge.feeRate)} ${baseSymbol} consumes the entire output`;
+
+    return null;
+  }, [receiveAsset, quote, bridge, netReceived, baseSymbol, amountIn, quoting]);
   const ready = useMemo(() => contract != null && payAsset != null && receiveAsset != null && !sameAsset && new BigNumber(amountIn || '0').gt(0) && quote != null && quote.received != null && !quote.capped && new BigNumber(netReceived ?? '0').gt(0) && routing.length > 0 && bridge != null && !quoting && feeError == null && addressError == null && !booking && slippageOk, [contract, payAsset, receiveAsset, sameAsset, amountIn, quote, netReceived, routing, bridge, quoting, feeError, addressError, booking, slippageOk]);
   const submit = useCallback(async () => {
     if (contract == null || payAsset == null || receiveAsset == null || quote == null || quote.received == null)
@@ -660,7 +675,7 @@ function NewSwap() {
     </div> : null) : <div className="ams-new fx-in"><div className="card">
     <div className="ams-head ams-new-head">
       <div className="ams-title">Atomic swaps</div>
-      <SlippageGear slippage={slippage} setSlippage={setSlippage} error={slippageOk ? null : /^\d*\.?\d+$/.test(slippage) ? 'max slippage is 50% - higher trades far below market' : 'set a slippage value, e.g. 0.50'} />
+      <SlippageGear slippage={slippage} setSlippage={setSlippage} warn error={slippageOk ? null : /^\d*\.?\d+$/.test(slippage) ? 'max slippage is 50% - higher trades far below market' : 'set a slippage value, e.g. 0.50'} />
     </div>
     <div style={{ marginTop: 10 }}>
       <div className="ams-new-lab"><span>Pay</span></div>
@@ -690,24 +705,27 @@ function NewSwap() {
     <div className="ams-inner">
       <input className="ams-input mono" value={routing} placeholder={receiverPlaceholder(destinationChain)}
         onChange={(event) => setRouting(event.target.value.trim())} />
-      {addressError != null ? <div className="ams-error fx-in">{addressError}</div> : null}
     </div>
-    {sameAsset ? <div className="ams-error fx-in">choose two different assets</div> : null}
-    {quote?.error != null ? <div className="ams-error fx-in">{quote.error}</div> : null}
-    {feeError != null ? <div className="ams-error fx-in">{feeError}</div> : null}
-    {error != null ? <div className="ams-error fx-in">{error}</div> : null}
     <Button className="btn-brand btn-cta btn-block" color="jade" style={{ marginTop: 12 }} disabled={!ready} loading={quoting || booking} onClick={submit}>
       { booking ? 'Booking…' : payAsset != null && receiveAsset != null ? `Swap ${payAsset.token || payAsset.chain} to ${receiveAsset.token || receiveAsset.chain}` : 'Swap tokens' }
     </Button>
     {quote?.received != null && new BigNumber(amountIn || '0').gt(0) && payAsset != null && receiveAsset != null ? <div className="ams-fee-line fx-in" style={{ marginTop: 12 }}>1 {payAsset.token || payAsset.chain} ≈ {toFancyMoney(null, new BigNumber(quote.received).div(amountIn))} {receiveAsset.token || receiveAsset.chain}{bridge != null ? <span className="dim tiny"> · {toFancyMoney(null, bridge.feeRate)} {baseSymbol} gas fee{fiatValue(equity, baseAsset, bridge.feeRate) != null ? ` (${fiatValue(equity, baseAsset, bridge.feeRate)})` : ''}</span> : null}</div> : null}
   </div>
-    {quote?.capped === true && new BigNumber(amountIn || '0').gt(0) ? <div className="callout err fx-in" style={{ width: '100%', marginTop: 16, marginBottom: 16 }}>
-      <Icon path={mdiAlertCircleOutline} size={1}></Icon>
-      <span><b>Cannot route the full amount.</b> Only part of it is fillable within the slippage limit and available liquidity — atomic swaps are all-or-none and will not execute. Lower the amount or raise max slippage.</span>
-    </div> : null}
+    {addressError != null ? <BookingError>{addressError}</BookingError> : null}
+    {sameAsset ? <BookingError>choose two different assets</BookingError> : null}
+    {quote?.error != null ? <BookingError>{quote.error}</BookingError> : null}
+    {feeError != null ? <BookingError>{feeError}</BookingError> : null}
+    {error != null ? <BookingError>{error}</BookingError> : null}
+    {quote?.capped === true && new BigNumber(amountIn || '0').gt(0) ? <BookingError><b>Cannot route the full amount.</b> Only part of it is fillable within the slippage limit and available liquidity — atomic swaps are all-or-none and will not execute. Lower the amount or raise max slippage.</BookingError> : null}
   </div>}
     <SwapHistory />
   </>;
+}
+function BookingError({ children }: { children: ReactNode }) {
+  return <div className="callout warn fx-in" style={{ width: '100%', marginTop: 16 }}>
+    <Icon path={mdiAlertCircleOutline} size={1}></Icon>
+    <span>{children}</span>
+  </div>;
 }
 function TechQr({ seed }: { seed: string }) {
   const grid = useMemo(() => {

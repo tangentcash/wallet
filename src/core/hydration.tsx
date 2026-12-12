@@ -356,7 +356,7 @@ export class Renderer {
   private static async loadHome(query: URLSearchParams): Promise<Record<string, unknown> | null> {
     const owner = AppData.props.account;
     if (owner == null || owner.length == 0)
-      return null;
+      return await useSsrPage('landing')?.load?.({}, query) ?? null;
     return await useSsrPage('account')?.load?.({ id: owner }, query) ?? null;
   }
   private static async prepare(): Promise<void> {

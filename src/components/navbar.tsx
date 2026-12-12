@@ -79,7 +79,7 @@ export function Navbar() {
             }}
           >
             <Icon path={item.icon} size={1} />
-            <span>{item.name}</span>
+            <span>{item.name == 'Pay' ? (AppData.getWalletAddress() ? 'Pay' : 'Try') : item.name}</span>
           </button>
         )
       }

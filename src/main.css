@@ -3882,6 +3882,11 @@ button.btn-simfail:disabled {
   word-break: break-word;
 }
 
+.ams-new .ams-error, .ams-error-warn {
+  color: var(--warn);
+  background: var(--warn-dim);
+}
+
 .ams-respend > .rt-Button {
   margin-top: 18px;
   align-self: stretch;
@@ -4249,10 +4254,28 @@ button.btn-simfail:disabled {
   max-width: 780px;
   margin: 0 auto;
   padding: clamp(40px, 9vh, 96px) 20px clamp(48px, 12vh, 120px);
+  padding-bottom: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
+  position: relative;
+}
+
+.landing-root::before {
+  content: '';
+  position: absolute;
+  top: calc(-20px - var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(860px, 96vw);
+  height: 740px;
+  background: radial-gradient(58% 72% at 50% 0%, color-mix(in srgb, var(--lime-solid) 11%, transparent) 0%, transparent 72%);
+  pointer-events: none;
+}
+
+.landing-root > * {
+  position: relative;
 }
 
 .landing-mark {
@@ -4313,6 +4336,7 @@ button.btn-simfail:disabled {
   background: var(--card);
   color: inherit;
   text-decoration: none;
+  --accent: var(--lime-solid);
   transition: transform 160ms ease, background 160ms ease, box-shadow 160ms ease;
 }
 
@@ -4326,8 +4350,8 @@ button.btn-simfail:disabled {
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: var(--lime-dim);
-  color: var(--lime);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4335,8 +4359,8 @@ button.btn-simfail:disabled {
 }
 
 .landing-card:hover .landing-icon {
-  transform: scale(1.08);
-  background: var(--lime-solid);
+  transform: scale(1.06);
+  background: var(--accent);
   color: var(--ink);
 }
 
@@ -4356,7 +4380,7 @@ button.btn-simfail:disabled {
   position: absolute;
   right: 18px;
   top: 22px;
-  color: var(--lime);
+  color: var(--accent);
   opacity: 0;
   transform: translateX(-4px);
   transition: opacity 160ms ease, transform 160ms ease;
@@ -4367,20 +4391,48 @@ button.btn-simfail:disabled {
   transform: none;
 }
 
-.landing-foot {
-  margin-top: clamp(30px, 6vh, 52px);
-  color: var(--text-2);
-  font-size: 13px;
+.landing-networks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  max-width: 640px;
+  margin-top: 40px;
 }
 
-.landing-wallet-link {
-  color: var(--lime);
+.landing-networks-label {
+  width: 100%;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 10.5px;
   font-weight: 650;
+  color: var(--text-3);
+  opacity: 0.75;
+}
+
+.landing-network {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-3);
+  opacity: 0.8;
+  transition: opacity 160ms ease;
+}
+
+.landing-network:hover {
+  opacity: 1;
+}
+
+.landing-network img {
+  border-radius: 50%;
 }
 
 @media (max-width: 640px) {
   .landing-root {
     padding: 36px 16px 52px;
+    padding-bottom: 0;
   }
 
   .landing-mark {
@@ -4431,7 +4483,7 @@ button.btn-simfail:disabled {
   }
 
   .landing-foot {
-    margin-top: 30px;
+    margin: 30px 0 24px;
     font-size: 12.5px;
   }
 }
