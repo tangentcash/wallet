@@ -698,10 +698,10 @@ function MarketRouter(props: {
   return (
     <Box>
       <div className="card-head" style={{ margin: '4px 2px 10px' }}>
-        <div className="card-title">Direct swaps</div>
+        <div className="card-title">Simple swap</div>
         {
           Exchange.amsContract() &&
-          <Link to="/swaps" className="settled-toggle" style={{ textDecoration: 'none', color: 'var(--lime-11)' }}>Atomic swaps<Icon path={mdiArrowRight} size={0.7}></Icon></Link>
+          <Link to="/swaps" className="settled-toggle" style={{ textDecoration: 'none' }}>Atomic swap<Icon path={mdiArrowRight} size={0.7}></Icon></Link>
         }
       </div>
       <div className="swap-box">
@@ -755,7 +755,7 @@ function MarketRouter(props: {
       </div>
       {
         !wrapAction && (
-      <div className="field-lite" style={{ marginTop: 14 }}>
+      <div className="field-lite">
         <div className="lab"><span>Max slippage</span><span style={{ color: 'var(--text-3)' }}>max value loss { state.slippage || '0%' }</span></div>
         <div className="val" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
@@ -890,7 +890,7 @@ function MarketRouter(props: {
         !loadingPoly && !bestPaths?.length && !wrapAction &&
         (loadingPath ?
           <Flex px="4" pt="4" justify="center"><Text size="2" align="center" className="dim">Optimizing swap routes...</Text></Flex> :
-          <button className="btn-block" disabled style={{ marginTop: 14, background: 'var(--elev)', color: 'var(--text-3)', border: 0, borderRadius: 'var(--r-md)', height: 48, fontWeight: 700, fontSize: 14, cursor: 'not-allowed', opacity: 0.6 }}>{ bestPaths ? 'No routes for the swap.' : 'Waiting for details' }</button>)
+          <button className="btn-block" disabled style={{ background: 'var(--elev)', color: 'var(--text-3)', border: 0, borderRadius: 'var(--r-md)', height: 48, fontWeight: 700, fontSize: 14, cursor: 'not-allowed', opacity: 0.6 }}>{ bestPaths ? 'No routes for the swap.' : 'Swap tokens' }</button>)
       }
     </Box>
   )

@@ -14,8 +14,8 @@ type Route = {
 };
 
 const inclusions: Route[] = [
-  { path: ['/', '/explorer', '/block', '/transaction', '/account', '/program', '/swaps'], name: 'Hub', tip: 'Account & Blockchain', icon: mdiSquareRoundedBadgeOutline },
-  { path: ['/markets', '/market'], name: 'Dex', tip: 'Trade & Analyze', icon: mdiRulerSquareCompass, nested: true },
+  { path: ['/', '/explorer', '/block', '/transaction', '/account', '/program'], name: 'Hub', tip: 'Account & Blockchain', icon: mdiSquareRoundedBadgeOutline },
+  { path: ['/markets', '/market', '/swaps'], name: 'Dex', tip: 'Trade & Analyze', icon: mdiRulerSquareCompass, nested: true },
   { path: ['/interaction'], name: 'Pay', tip: 'Pay & Interact', icon: mdiContactlessPaymentCircleOutline },
   { path: ['/configure', '/terms-of-use'], name: 'App', tip: 'Info & Settings', icon: mdiDotsCircle }
 ];

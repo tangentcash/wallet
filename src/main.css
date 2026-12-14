@@ -902,7 +902,7 @@ button.btn-brand:disabled, button.btn-ghost:disabled {
   flex-wrap: wrap;
 }
 
-.asset-main, .plan-group > span, .tx-main, .acct-row .bd, .srow .t, .balance-row .name-usd > .rt-Flex, .ams-exec-addr input.ams-input, .ams-new-row .ams-amount, .ams-hist-text {
+.asset-main, .plan-group > span, .tx-main, .acct-row .bd, .srow .t, .balance-row .name-usd > .rt-Flex, .ams-exec-addr input.ams-input, .ams-hist-text {
   flex: 1;
   min-width: 0;
 }
@@ -1424,7 +1424,7 @@ button.asset-row:hover, .rt-Button.btn-ghost:hover, .progress i.empty {
   transition: var(--t-spring), background 0.18s ease;
 }
 
-.icon-btn:hover, .mode-switch:hover, .ams-new-flip button:hover, .ams-gear:hover {
+.icon-btn:hover, .mode-switch:hover, .ams-gear:hover {
   background: var(--elev);
   color: var(--text);
 }
@@ -1446,11 +1446,6 @@ button.asset-row:hover, .rt-Button.btn-ghost:hover, .progress i.empty {
 
   :root {
     --shell-pad: 32px;
-  }
-
-  .ams-app {
-    padding-top: 30px;
-    padding-bottom: 90px;
   }
 
   .ams-title {
@@ -1639,10 +1634,10 @@ button.btn-cta.rt-Button {
 }
 
 .field-lite {
-  background: var(--card-2);
-  border-radius: var(--r-md);
+  background: var(--card);
+  border-radius: var(--r-lg);
   padding: 12px 14px;
-  margin-bottom: 10px;
+  margin: 14px 0;
 }
 
 .field-lite .lab {
@@ -2349,15 +2344,6 @@ button.btn-cta.rt-Button {
     margin-right: 6px;
   }
 
-  .ams-new-quote, .ams-amount {
-    font-size: 24px;
-  }
-
-  .ams-app {
-    padding: 14px 6px 72px;
-    margin-inline: -12px;
-  }
-
   .ams-title {
     font-size: 19px;
   }
@@ -2977,7 +2963,6 @@ button.rt-Trigger.srow, button.rt-ResetAlertDialogTrigger.srow {
 
 .swap-box {
   background: var(--card);
-  border: 1px solid var(--line);
   border-radius: var(--r-lg);
   padding: 16px;
 }
@@ -3244,24 +3229,6 @@ button.rt-Trigger.srow, button.rt-ResetAlertDialogTrigger.srow {
   margin-top: 3px;
 }
 
-.ams-app {
-  max-width: 640px;
-  margin: 0 auto;
-  padding-top: 18px;
-}
-
-.ams-amount {
-  background: transparent;
-  border: 0;
-  outline: none;
-  padding: 0;
-  font-weight: 800;
-  font-size: 28px;
-  font-variant-numeric: tabular-nums;
-  width: 100%;
-  color: inherit;
-}
-
 .ams-title {
   font-size: 22px;
   font-weight: 800;
@@ -3285,7 +3252,7 @@ button.rt-Trigger.srow, button.rt-ResetAlertDialogTrigger.srow {
   padding: 40px 20px;
 }
 
-.ams-waiting .dim, .ams-new .ams-error {
+.ams-waiting .dim {
   margin-top: 8px;
 }
 
@@ -3493,6 +3460,29 @@ button.rt-Trigger.srow, button.rt-ResetAlertDialogTrigger.srow {
   color: var(--text-1);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.ams-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 14px;
+  padding: 4px 8px;
+  background: none;
+  border: 0;
+  border-radius: var(--r-md);
+  color: var(--text-2);
+  font: 600 12.5px var(--sans);
+  text-decoration: none;
+}
+
+.ams-back:hover {
+  color: var(--text);
+}
+
+.ams-back svg {
+  opacity: 0.8;
 }
 
 .ams-input {
@@ -3935,7 +3925,7 @@ button.btn-simfail:disabled {
   word-break: break-word;
 }
 
-.ams-new .ams-error, .ams-error-warn {
+.ams-error-warn {
   color: var(--warn);
   background: var(--warn-dim);
 }
@@ -3945,86 +3935,12 @@ button.btn-simfail:disabled {
   align-self: stretch;
 }
 
-.ams-new-lab {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text-3);
-  margin-bottom: 4px;
-}
-
-.ams-new-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.ams-new-quote {
-  flex: 1;
-  min-width: 0;
-  font-weight: 800;
-  font-size: 28px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ams-new-flip {
-  display: flex;
-  justify-content: center;
-  margin: -6px 0;
-  position: relative;
-  z-index: 1;
-}
-
-.ams-new-flip button {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: 0;
-  background: var(--card-2);
-  color: var(--text-2);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-
 .ams-new-slip {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-}
-
-.ams-new-fiat {
-  margin-top: 3px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
-}
-
-.ams-new .card {
-  padding: 16px;
-}
-
-.ams-new .ams-inner {
-  margin-top: 14px;
-  border-top: none;
-  padding-top: 0;
-}
-
-.ams-new-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  text-align: left;
-  gap: 12px;
 }
 
 .ams-gear {

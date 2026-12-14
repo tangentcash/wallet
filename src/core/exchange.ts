@@ -961,9 +961,9 @@ export class Exchange {
     });
     return result;
   }
-  static async swapsBooking(asset: string, amount: string, quiet?: boolean): Promise<Booking | null> {
+  static async swapsBooking(asset: string, amount: string, id?: string | null, quiet?: boolean): Promise<Booking | null> {
     try {
-      return this.parseResponse(await this.fetch('no-cache', 'GET', 'swaps', { asset, amount }, undefined, quiet));
+      return this.parseResponse(await this.fetch('no-cache', 'GET', 'swaps', { asset, amount, id: id != null && id.length > 0 ? id : undefined }, undefined, quiet));
     } catch (exception: any) {
       return null;
     }
@@ -971,8 +971,11 @@ export class Exchange {
   static async swapsHistory(page: number, publicKeys?: string[], statuses?: string[]): Promise<Booking[]> {
     try {
       const params: Record<string, any> = { page };
-      if (publicKeys != null && publicKeys.length > 0)
+      if (publicKeys != null) {
+        if (publicKeys.length < 1)
+          return [ ];
         params['publicKeys'] = publicKeys;
+      }
       if (statuses != null && statuses.length > 0)
         params['status'] = statuses;
       const result = await this.fetch('no-cache', 'GET', 'swaps/history', params);

@@ -7,13 +7,13 @@ import { Assetlist } from 'tangentsdk/assetlist';
 import { toAddressVariant } from '../../components/address';
 import WalletHead from '../../components/wallet-head';
 import { mdiAlertCircleOutline, mdiArrowRight, mdiCheck, mdiCheckDecagram, mdiClockOutline, mdiCloudUpload, mdiCog, mdiContentCopy, mdiContactlessPayment, mdiHistory, mdiLockOutline, mdiOpenInNew, mdiProgressDownload, mdiSwapVertical } from '@mdi/js';
-import { Button, Dialog, Select } from '@radix-ui/themes';
+import { Button, Dialog, Select, TextField } from '@radix-ui/themes';
 import { AlertBox, AlertType } from '../../components/alert';
 import { Booking, BridgeQuote, SwapPreview, SwapLeg, SendQuota, Exchange } from '../../core/exchange';
 import { AppStorage, BigStorage } from '../../core/storage';
 import { useEffectAsync } from '../../core/react';
 import { AppData, useSsrPageMeta, type SsrPage } from "../../core/app";
-import { toFancyMoney } from '../../core/utils';
+import { toFancyMoney, toChainAssetSymbol } from '../../core/utils';
 import { addressToMemo, type WcAsset, type WcContext } from '../../components/wc/types';
 import type WcAdapterComponent from '../../components/wc/adapter';
 import { AssetImage } from '../../components/asset-image';
@@ -132,10 +132,12 @@ function contextMatches(context: SigningContext, publicKey: string | null | unde
     return false;
   }
 }
-function bookingQuery(asset: string, amount: string): string {
+function bookingQuery(asset: string, amount: string, id?: string | null): string {
   const query = new Stream();
   query.writeInteger(new AssetId(asset).toUint256());
   query.writeDecimal(new BigNumber(amount));
+  if (id != null && id.length > 0)
+    query.writeString(id);
   return query.encode();
 }
 function hashRef(hash: string | null): any {
@@ -232,7 +234,7 @@ function routingError(chain: string | null | undefined, value: string): string |
   }
 }
 function receiverPlaceholder(chain: string | null | undefined): string {
-  return chain != null && chain.length > 0 ? `${chain} receiver address` : 'receiver address';
+  return chain != null && chain.length > 0 ? `${chain} address` : 'Address';
 }
 function stepDot(reached: boolean, current: boolean, failed: boolean): string {
   if (reached && !(current && failed))
@@ -406,6 +408,14 @@ function SwapHistory() {
     busy.current = true;
     try {
       const keys = myKeys.current != null ? myKeys.current : (myKeys.current = await AmsKeyring.publicKeys());
+      if (mode == 'mine' && keys.length < 1) {
+        if (run != findRun.current)
+          return;
+        setMore(false);
+        setLoaded(true);
+        return;
+      }
+
       const next = await Exchange.swapsHistory(page.current, mode == 'mine' ? keys : undefined, mode == 'all' ? ['finalized'] : undefined);
       if (run != findRun.current)
         return;
@@ -461,7 +471,7 @@ function SwapHistory() {
           const pay = assetIdOf(row.asset);
           const out = row.outAsset != null ? assetIdOf(row.outAsset) : null;
           const fiat = fiatValue(equity, pay, row.amount);
-          return <Link className="card ams-hist-row fx-in" key={row.id} to={`/swaps/${bookingQuery(pay, row.amount)}`}>
+          return <Link className="card ams-hist-row fx-in" key={row.id} to={`/swaps/${bookingQuery(pay, row.amount, row.id)}`}>
             <div className="ams-hist-icons">
               <AssetImage asset={new AssetId(pay)} size="2" style={{ width: 40, height: 40 }}></AssetImage>
               {out != null ? <span className="ams-hist-badge"><AssetImage asset={new AssetId(out)} size="1" style={{ width: 18, height: 18 }}></AssetImage></span> : null}
@@ -532,6 +542,9 @@ function NewSwap() {
   useEffect(() => {
     if (payAsset != null && receiveAsset != null)
       AppStorage.set(SWAP_SELECTION, { pay: payAsset.id, recv: receiveAsset.id });
+  }, [payAsset, receiveAsset]);
+  useEffect(() => {
+    AppData.setTitle(payAsset != null && receiveAsset != null ? `Swap ${symbolOf(payAsset.id)} → ${symbolOf(receiveAsset.id)}` : 'Atomic swap');
   }, [payAsset, receiveAsset]);
   const [amountIn, setAmountIn] = useState<string>(prefill.amount);
   const [slippage, setSlippage] = useState('0.50');
@@ -668,49 +681,70 @@ function NewSwap() {
     if (changed)
       setQuote({ ...quote, feeLegs: next });
   }, [receiveAsset, bridge?.hash, quote?.received, slippage]);
+  const amountInNumeric = new BigNumber(amountIn || '0');
+  const slipNumeric = new BigNumber(slippage || '0');
   return <>
     {contract == null ? (Exchange.ready ? <div className="ams-empty fx-in">
       <div className="ams-empty-title">No AMS contract registered</div>
       <div className="ams-empty-body">The exchange has not published an atomic swap contract.</div>
-    </div> : null) : <div className="ams-new fx-in"><div className="card">
-    <div className="ams-head ams-new-head">
-      <div className="ams-title">Atomic swaps</div>
-      <SlippageGear slippage={slippage} setSlippage={setSlippage} warn error={slippageOk ? null : /^\d*\.?\d+$/.test(slippage) ? 'max slippage is 50% - higher trades far below market' : 'set a slippage value, e.g. 0.50'} />
+    </div> : null) : <div className="fx-in">
+    <div className="card-head" style={{ margin: '4px 2px 10px' }}>
+      <div className="card-title">Atomic swap</div>
+      <Link to="/markets" className="settled-toggle" style={{ textDecoration: 'none', color: 'var(--blue-11)' }}>Simple swap<Icon path={mdiArrowRight} size={0.7}></Icon></Link>
     </div>
-    <div style={{ marginTop: 10 }}>
-      <div className="ams-new-lab"><span>Pay</span></div>
-      <div className="ams-new-row">
-        <input className="ams-amount" value={amountIn} placeholder='0.00' inputMode='decimal'
-          onChange={(event) => setAmountIn(event.target.value.replace(/[^0-9.]/g, ''))} />
+    <div className="swap-box">
+      <div className="swap-lab"><span>Pay · any token</span><span>{ fiatValue(equity, payAsset?.id, amountIn.length > 0 ? amountIn : '0') }</span></div>
+      <div className="swap-amt">
+        <TextField.Root placeholder="0.0" type="text" inputMode="decimal" value={amountIn} onChange={(event) => setAmountIn(event.target.value.replace(/[^0-9.]/g, ''))} />
         <AssetSelector title="Pay asset" value={payAsset} onChange={(asset) => { setPayAsset(asset); setError(null); }} offchain>
-          <button className="token-select">{payAsset != null ? <><AssetImage asset={payAsset} size="2" iconSize="22px"></AssetImage> {payAsset.token || payAsset.chain || 'token'}</> : 'Select'}</button>
+          <button className={payAsset != null ? 'token-select' : 'token-select dot'}>
+            { payAsset != null && <AssetImage asset={payAsset} size="2" iconSize="26px"></AssetImage> }
+            { payAsset != null ? toChainAssetSymbol(payAsset) : 'Select' }
+            <span>▾</span>
+          </button>
         </AssetSelector>
       </div>
-      {payAsset != null && fiatValue(equity, payAsset.id, amountIn.length > 0 ? amountIn : '0') != null ? <div className="ams-new-fiat fx-in">{fiatValue(equity, payAsset.id, amountIn.length > 0 ? amountIn : '0')}</div> : null}
     </div>
-    <div className="ams-new-flip"><button onClick={() => { setPayAsset(receiveAsset); setReceiveAsset(payAsset); setAmountIn(''); }} title="Flip direction"><Icon path={mdiSwapVertical} size={0.8}></Icon></button></div>
-    <div>
-      <div className="ams-new-lab">
-        <span>Receive</span>
-        {quoting ? <span className="dim tiny">quoting…</span> : null}
-      </div>
-      <div className="ams-new-row">
-        <div className="ams-new-quote">{netReceived != null ? toFancyMoney(null, netReceived) : '0.00'}</div>
+    <div className="swap-arrow">
+      <button onClick={() => { setPayAsset(receiveAsset); setReceiveAsset(payAsset); setAmountIn(''); }} aria-label="flip" title="Flip direction"><Icon path={mdiSwapVertical} size={0.9}></Icon></button>
+    </div>
+    <div className="swap-box">
+      <div className="swap-lab"><span>Receive · any token</span><span>{ quoting ? <span className="dim tiny">quoting…</span> : fiatValue(equity, receiveAsset?.id, netReceived ?? '0') }</span></div>
+      <div className="swap-amt">
+        <TextField.Root placeholder="0.0" type="text" readOnly value={netReceived ?? ''} tabIndex={-1} />
         <AssetSelector title="Receive asset" value={receiveAsset} onChange={(asset) => { setReceiveAsset(asset); setError(null); }} offchain>
-          <button className="token-select">{receiveAsset != null ? <><AssetImage asset={receiveAsset} size="2" iconSize="22px"></AssetImage> {receiveAsset.token || receiveAsset.chain || 'token'}</> : 'Select'}</button>
+          <button className={receiveAsset != null ? 'token-select' : 'token-select dot'}>
+            { receiveAsset != null && <AssetImage asset={receiveAsset} size="2" iconSize="26px"></AssetImage> }
+            { receiveAsset != null ? toChainAssetSymbol(receiveAsset) : 'Select' }
+            <span>▾</span>
+          </button>
         </AssetSelector>
       </div>
-      {receiveAsset != null && fiatValue(equity, receiveAsset.id, netReceived ?? '0') != null ? <div className="ams-new-fiat fx-in">{fiatValue(equity, receiveAsset.id, netReceived ?? '0')}</div> : null}
     </div>
-    <div className="ams-inner">
-      <input className="ams-input mono" value={routing} placeholder={receiverPlaceholder(destinationChain)}
-        onChange={(event) => setRouting(event.target.value.trim())} />
+    <div className={ 'field-lite' + (addressError != null && routing.length > 0 ? ' err' : '') }>
+      <div className="lab"><span>Max slippage</span><span style={{ color: 'var(--text-3)' }}>max value loss { slippage.length > 0 ? slippage + '%' : '0%' }</span></div>
+      <div className="val" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+          <TextField.Root className="slip-field" placeholder="0.50" value={slippage} onChange={(event) => setSlippage(event.target.value.replace(/[^0-9.]/g, ''))} />
+          <span className="dim" style={{ fontWeight: 700, fontSize: 15 }}>%</span>
+        </span>
+        <span style={{ display: 'inline-flex', gap: 6 }}>
+          <button className={ 'pct' + (slipNumeric.eq(0.25) ? ' hot' : '') } onClick={() => setSlippage('0.25')}>0.25</button>
+          <button className={ 'pct' + (slipNumeric.eq(0.5) ? ' hot' : '') } onClick={() => setSlippage('0.50')}>0.50</button>
+          <button className={ 'pct' + (slipNumeric.eq(1) ? ' hot' : '') } onClick={() => setSlippage('1.00')}>1.00</button>
+        </span>
+      </div>
+      <div className="lab" style={{ marginTop: 14 }}><span>Receiver address</span>{ destinationChain != null ? <span style={{ color: 'var(--text-3)' }}>on { destinationChain }</span> : null }</div>
+      <div className="val">
+        <TextField.Root className="mono" placeholder={receiverPlaceholder(destinationChain)} value={routing}
+          onChange={(event) => setRouting(event.target.value.trim())} />
+      </div>
     </div>
-    <Button className="btn-brand btn-cta btn-block" color="jade" style={{ marginTop: 12 }} disabled={!ready} loading={quoting || booking} onClick={submit}>
+    { ready || quoting || booking ? <Button className="btn-brand btn-cta btn-block" color="jade" disabled={!ready} loading={quoting || booking} onClick={submit}>
       { booking ? 'Booking…' : payAsset != null && receiveAsset != null ? `Swap ${payAsset.token || payAsset.chain} to ${receiveAsset.token || receiveAsset.chain}` : 'Swap tokens' }
-    </Button>
-    {quote?.received != null && new BigNumber(amountIn || '0').gt(0) && payAsset != null && receiveAsset != null ? <div className="ams-fee-line fx-in" style={{ marginTop: 12 }}>1 {payAsset.token || payAsset.chain} ≈ {toFancyMoney(null, new BigNumber(quote.received).div(amountIn))} {receiveAsset.token || receiveAsset.chain}{bridge != null ? <span className="dim tiny"> · {toFancyMoney(null, bridge.feeRate)} {baseSymbol} gas fee{fiatValue(equity, baseAsset, bridge.feeRate) != null ? ` (${fiatValue(equity, baseAsset, bridge.feeRate)})` : ''}</span> : null}</div> : null}
-  </div>
+    </Button> : <button className="btn-block" disabled style={{ background: 'var(--elev)', color: 'var(--text-3)', border: 0, borderRadius: 'var(--r-md)', height: 48, fontWeight: 700, fontSize: 14, cursor: 'not-allowed', opacity: 0.6 }}>{ quote?.error != null ? 'No routes for the swap.' : 'Swap tokens' }</button> }
+    {quote?.received != null && amountInNumeric.gt(0) && payAsset != null && receiveAsset != null ? <div className="ams-fee-line fx-in" style={{ marginTop: 12 }}>1 {payAsset.token || payAsset.chain} ≈ {toFancyMoney(null, new BigNumber(quote.received).div(amountIn))} {receiveAsset.token || receiveAsset.chain}{bridge != null ? <span className="dim tiny"> · {toFancyMoney(null, bridge.feeRate)} {baseSymbol} gas fee{fiatValue(equity, baseAsset, bridge.feeRate) != null ? ` (${fiatValue(equity, baseAsset, bridge.feeRate)})` : ''}</span> : null}</div> : null}
+    {!slippageOk ? <BookingError>{/^\d*\.?\d+$/.test(slippage) ? 'max slippage is 50% - higher trades far below market' : 'set a slippage value, e.g. 0.50'}</BookingError> : null}
     {addressError != null ? <BookingError>{addressError}</BookingError> : null}
     {sameAsset ? <BookingError>choose two different assets</BookingError> : null}
     {quote?.error != null ? <BookingError>{quote.error}</BookingError> : null}
@@ -1411,7 +1445,7 @@ function AmsHeader() {
 export default function SwapsPage() {
   const params = useParams();
   const equity = useEquity();
-  const target = useMemo((): { asset: string, amount: string } | null => {
+  const target = useMemo((): { asset: string, amount: string, id: string | null } | null => {
     if (params.booking == null || params.booking.length < 1)
       return null;
 
@@ -1419,8 +1453,16 @@ export default function SwapsPage() {
       const query = Stream.decode(params.booking);
       const asset = query.readInteger(query.readType() || Viewable.Invalid);
       const amount = query.readDecimal(query.readType() || Viewable.Invalid);
-      if (asset != null && amount != null)
-        return { asset: new AssetId(asset.toHex()).id, amount: amount.toString() };
+      if (asset != null && amount != null) {
+        let id: string | null = null;
+        try {
+          if (!query.isEof())
+            id = query.readString(query.readType() || Viewable.Invalid);
+        } catch {
+          id = null;
+        }
+        return { asset: new AssetId(asset.toHex()).id, amount: amount.toString(), id };
+      }
     } catch { }
     return null;
   }, [params.booking]);
@@ -1462,6 +1504,7 @@ export default function SwapsPage() {
   }, [booking, tipBlock]);
   const asset = target?.asset ?? '';
   const amount = target?.amount ?? '';
+  const bookingId = target?.id ?? null;
   const expiryBadge = () => {
     if (expiry.blocksLeft == null)
       return <span className="dim">—</span>;
@@ -1473,13 +1516,13 @@ export default function SwapsPage() {
     if (asset.length < 1 || amount.length < 1)
       return;
 
-    const found = await Exchange.swapsBooking(asset, amount, true);
+    const found = await Exchange.swapsBooking(asset, amount, bookingId, true);
     setBooking(found);
     if (found != null) {
       const stored = await AmsKeyring.get(bookingHandle(asset, amount));
       setContext(stored != null && contextMatches(stored, found.publicKey) ? stored : null);
     }
-  }, [asset, amount]);
+  }, [asset, amount, bookingId]);
   const backupKeys = useCallback(() => {
     if (context == null || booking == null)
       return;
@@ -1557,7 +1600,7 @@ export default function SwapsPage() {
         Exchange.listenAccounts([info.account]);
       }
 
-      const found = useSeed ? ssrBooking : await Exchange.swapsBooking(asset, amount);
+      const found = useSeed ? ssrBooking : await Exchange.swapsBooking(asset, amount, bookingId);
       if (run != loadRun.current)
         return;
 
@@ -1571,7 +1614,7 @@ export default function SwapsPage() {
       if (run == loadRun.current)
         setError(exception?.message != null ? String(exception.message) : 'relay unreachable');
     }
-  }, [asset, amount]);
+  }, [asset, amount, bookingId]);
   useEffect(() => {
     const update = (event: Event) => {
       if (asset.length < 1 || amount.length < 1)
@@ -1602,6 +1645,21 @@ export default function SwapsPage() {
     const timer = setTimeout(() => setStale(true), 90_000);
     return () => clearTimeout(timer);
   }, [loading]);
+  useEffect(() => {
+    if (params.booking == null || params.booking.length < 1)
+      return;
+
+    if (target == null)
+      AppData.setTitle('Malformed swap link');
+    else if (booking != null)
+      AppData.setTitle(`Swap ${symbolOf(assetIdOf(booking.asset))} → ${outSymbol}`);
+    else if (loading)
+      AppData.setTitle('Swap quote');
+    else if (stale)
+      AppData.setTitle('Booking not found');
+    else
+      AppData.setTitle('Awaiting booking confirmation');
+  }, [params.booking, target, booking, loading, stale, outSymbol]);
 
   if (params.booking == null || params.booking.length < 1) {
     return <div className="ams-app"><AmsHeader /><NewSwap /></div>;
@@ -1746,6 +1804,7 @@ export default function SwapsPage() {
           Load control keys
         </label>}
       <a className="ams-support" href="https://discord.gg/tangentcash" target="_blank" rel="noreferrer"><img src="/social/discord.svg" width={13} height={13} />Community &amp; Support</a>
+      <Link className="ams-back" to="/swaps">History &amp; Booking</Link>
     </div>
   </div></div>;
 }
@@ -1753,19 +1812,27 @@ export default function SwapsPage() {
 export const ssr: SsrPage = {
   async load(params) {
     Exchange.quiet = true;
-    let target: { asset: string, amount: string } | null = null;
+    let target: { asset: string, amount: string, id: string | null } | null = null;
     const bookingParam = params.booking;
     if (bookingParam != null && bookingParam.length > 0) {
       try {
         const booking = Stream.decode(bookingParam);
         const asset = booking.readInteger(booking.readType() || Viewable.Invalid);
         const amount = booking.readDecimal(booking.readType() || Viewable.Invalid);
-        if (asset != null && amount != null)
-          target = { asset: new AssetId(asset.toHex()).id, amount: amount.toString() };
+        if (asset != null && amount != null) {
+          let id: string | null = null;
+          try {
+            if (!booking.isEof())
+              id = booking.readString(booking.readType() || Viewable.Invalid);
+          } catch {
+            id = null;
+          }
+          target = { asset: new AssetId(asset.toHex()).id, amount: amount.toString(), id };
+        }
       } catch { }
     }
     if (target != null) {
-      const booking = await Exchange.swapsBooking(target.asset, target.amount).catch(() => null);
+      const booking = await Exchange.swapsBooking(target.asset, target.amount, target.id).catch(() => null);
       Exchange.quiet = false;
       return { booking: booking ?? null, exchange: Exchange.snapshot() };
     }
