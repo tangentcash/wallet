@@ -161,7 +161,15 @@ export function PayDialog(props: { open: boolean, onOpenChange: (open: boolean) 
   return (
     <Dialog.Root open={props.open} onOpenChange={props.onOpenChange}>
       <Dialog.Content className="sheet-content" maxWidth="480px">
-        <Dialog.Title style={{ fontWeight: 750, fontSize: 16, color: 'var(--text)' }}>Send to account{ props.initialAddress != null && props.initialAddress.length > 0 ? <> <span className="mono" style={{ fontWeight: 600 }}>{ UiUtil.toAddress(props.initialAddress, 6) }</span></> : null }</Dialog.Title>
+        <Dialog.Title style={{ fontWeight: 750, fontSize: 16, color: 'var(--text)' }}>
+          <Flex align="center" gap="2" wrap="wrap">
+            <span>Transfer{ props.initialAddress != null && props.initialAddress.length > 0 ? <> <span className="mono" style={{ fontWeight: 600 }}>{ UiUtil.toAddress(props.initialAddress, 6) }</span></> : null }</span>
+            <button type="button" style={{ marginLeft: 'auto', background: 'none', border: 0, padding: 0, font: 'inherit', color: 'var(--info)', cursor: 'pointer' }} onClick={() => {
+              props.onOpenChange(false);
+              navigate('/interaction?back=' + encodeURIComponent(props.back != null && props.back.length > 0 ? props.back : '/account'));
+            }}>Custom transaction</button>
+          </Flex>
+        </Dialog.Title>
         {
           loading ?
           <Flex justify="center" py="6"><Spinner size="3" /></Flex> :

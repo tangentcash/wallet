@@ -82,6 +82,10 @@ export default function WalletGate(): ReactNode {
     })()
   }), [params]);
   const unlockButton = useRef<HTMLButtonElement>(null);
+  const createButton = useRef<HTMLButtonElement>(null);
+  const importButton = useRef<HTMLButtonElement>(null);
+  const importCandidate = useRef<HTMLInputElement>(null);
+  const importPassword = useRef<HTMLInputElement>(null);
   const hadWallet = useRef(AppData.isWalletExists());
   const importType = useMemo(() => detectWalletType(candidate, networkType), [candidate, networkType]);
   const importError = useMemo(() => importErrorOf(candidate, networkType), [candidate, networkType]);
@@ -256,9 +260,9 @@ export default function WalletGate(): ReactNode {
             <div className="card" style={{ marginTop: 26, width: '100%', maxWidth: 400 }}>
               <div className="field" style={{ marginBottom: 14 }}>
                 <span className="field-label">{ options.add ? 'Confirm your password' : 'Choose a password' }</span>
-                <TextField.Root id="card-password-field" className="restore-input" type="password" placeholder={options.add ? 'Enter your password' : 'At least 6 characters'} autoComplete="new-password" value={passphrase} onChange={(e) => { setError(false); setPassphrase(e.target.value); }} />
+                <TextField.Root id="card-password-field" className="restore-input" type="password" placeholder={options.add ? 'Enter your password' : 'At least 6 characters'} autoComplete="new-password" enterKeyHint="go" value={passphrase} onChange={(e) => { setError(false); setPassphrase(e.target.value); }} onKeyDown={(e) => { if (e.key == 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); createButton.current?.click(); } }} />
               </div>
-              <Button className={'btn-brand btn-block' + (error ? ' animation-horizontal-shake' : '')} disabled={passphrase.length < PASSWORD_SIZE || loading} onClick={(e) => { e.preventDefault(); createWallet(); }}>
+              <Button ref={createButton} className={'btn-brand btn-block' + (error ? ' animation-horizontal-shake' : '')} disabled={passphrase.length < PASSWORD_SIZE || loading} onClick={(e) => { e.preventDefault(); createWallet(); }}>
                 { loading ? 'Working…' : 'Create wallet' }
               </Button>
             </div>
@@ -280,7 +284,7 @@ export default function WalletGate(): ReactNode {
             <div className="card" style={{ marginTop: 26, width: '100%', maxWidth: 400 }}>
               <div className="field" style={{ marginBottom: 14 }}>
                 <span className="field-label">Recovery phrase · key · address</span>
-                <TextField.Root className="restore-input mono-input" type="text" autoCapitalize="none" spellCheck={false} placeholder={Chain[networkType].ADDRESS_PREFIX + '… · ' + Chain[networkType].SECKEY_PREFIX + '… · 24 words'} value={candidate} onChange={(e) => { setCandidate(e.target.value); }}>
+                <TextField.Root ref={importCandidate} className="restore-input mono-input" type="text" autoCapitalize="none" spellCheck={false} autoComplete="one-time-code" enterKeyHint="next" placeholder={Chain[networkType].ADDRESS_PREFIX + '… · ' + Chain[networkType].SECKEY_PREFIX + '… · 24 words'} value={candidate} onChange={(e) => { setCandidate(e.target.value); }} onKeyDown={(e) => { if (e.key == 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); importPassword.current?.focus(); } }}>
                   <TextField.Slot side="right">
                     <IconButton variant="ghost" color="gray" size="1" tabIndex={-1} title="Open a wallet file" onClick={openWalletFile}><Icon path={mdiFileDocumentOutline} size={0.8}></Icon></IconButton>
                   </TextField.Slot>
@@ -289,9 +293,9 @@ export default function WalletGate(): ReactNode {
               </div>
               <div className="field" style={{ marginBottom: 14 }}>
                 <span className="field-label">{ options.add ? 'Confirm your password' : 'Choose a password' }</span>
-                <TextField.Root className="restore-input" type="password" placeholder={options.add ? 'Enter your password' : 'At least 6 characters'} autoComplete="new-password" value={passphrase} onChange={(e) => { setError(false); setPassphrase(e.target.value); }} />
+                <TextField.Root ref={importPassword} className="restore-input" type="password" placeholder={options.add ? 'Enter your password' : 'At least 6 characters'} autoComplete="new-password" enterKeyHint="go" value={passphrase} onChange={(e) => { setError(false); setPassphrase(e.target.value); }} onKeyDown={(e) => { if (e.key == 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); importButton.current?.click(); } }} />
               </div>
-              <Button className={'btn-brand btn-block' + (error ? ' animation-horizontal-shake' : '')} disabled={passphrase.length < PASSWORD_SIZE || loading || importError != null || candidate.trim().length == 0} onClick={(e) => { e.preventDefault(); createWallet(); }}>
+              <Button ref={importButton} className={'btn-brand btn-block' + (error ? ' animation-horizontal-shake' : '')} disabled={passphrase.length < PASSWORD_SIZE || loading || importError != null || candidate.trim().length == 0} onClick={(e) => { e.preventDefault(); createWallet(); }}>
                 { loading ? 'Importing…' : 'Import wallet' }
               </Button>
             </div>

@@ -68,3 +68,21 @@ export function toFancyValue(asset: AssetId | null, value: string | number | Big
 export function toFancyMoney(asset: AssetId | null, value: string | number | BigNumber | null, delta?: boolean) {
   return UiUtil.toMoney(asset, toFancyPrecision(value, asset), delta);
 }
+// Transaction payloads are high-entropy bytes: compression is pointless, but base64url transports
+// them ~50% shorter than hex. Same canonical bytes, denser alphabet.
+export function encodeTxParam(data: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < data.length; ++i)
+    binary += String.fromCharCode(data[i]);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+export function decodeTxParam(value: string): string {
+  let base64 = value.replace(/-/g, '+').replace(/_/g, '/');
+  while (base64.length % 4 != 0)
+    base64 += '=';
+  const binary = atob(base64);
+  let hex = '0x';
+  for (let i = 0; i < binary.length; ++i)
+    hex += binary.charCodeAt(i).toString(16).padStart(2, '0');
+  return hex;
+}

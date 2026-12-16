@@ -11,6 +11,7 @@ import { UiUtil } from "tangentsdk/ui";
 import { Ledger, Transactions } from "tangentsdk/schema";
 import { TextUtil } from "tangentsdk/text";
 import { AppData, useSsrPageMeta, type SsrPage } from "../core/app";
+import { decodeTxParam } from "../core/utils";
 import { AssetImage } from "../components/asset-image";
 import { AssetName } from "../components/asset-name";
 import { TransactionView } from "../components/transaction";
@@ -18,6 +19,59 @@ import WalletGate from "../components/gate";
 import WalletHead from "../components/wallet-head";
 import BigNumber from "bignumber.js";
 import Icon from "../components/icon";
+import { mdiBookPlus, mdiBookRemove, mdiCashPlus, mdiCashRefund, mdiSwapHorizontalVariant, mdiWater, mdiWaterOff } from "@mdi/js";
+
+const NOTE_ICONS: Record<string, string> = {
+  'swap': mdiSwapHorizontalVariant,
+  'order': mdiBookPlus,
+  'order-close': mdiBookRemove,
+  'pool': mdiWater,
+  'pool-close': mdiWaterOff,
+  'wrap': mdiCashPlus,
+  'unwrap': mdiCashRefund,
+  'water': mdiWater,
+  'water-off': mdiWaterOff
+};
+
+// The page remounts fully when wallet state changes (unlock triggers an app-wide re-render) and
+// dev mode double-mounts effects; both would fire a duplicate getaccountbalances. Coalesce onto a
+// single in-flight request and serve briefly-cached results so a remount does not refetch.
+// Keyed by address + network; explicitly invalidated once this page broadcasts a transaction.
+const BALANCES_FRESH_MS = 5000;
+let balancesCache: { key: string, time: number, data: any[] } | null = null;
+const balancesPending = new Map<string, Promise<any[]>>();
+let balancesGeneration = 0;
+function invalidateBalances(): void {
+  ++balancesGeneration;
+  balancesCache = null;
+  balancesPending.clear();
+}
+function fetchBalances(key: string, ownerAddress: string): Promise<any[]> {
+  if (balancesCache != null && balancesCache.key == key && Date.now() - balancesCache.time < BALANCES_FRESH_MS)
+    return Promise.resolve(balancesCache.data);
+  const pending = balancesPending.get(key);
+  if (pending != null)
+    return pending;
+  const generation = balancesGeneration;
+  const promise = RPC.fetchAll((offset, count) => RPC.getAccountBalances(ownerAddress, offset, count)).then((balances) => {
+    let data: any[] = [];
+    if (Array.isArray(balances)) {
+      data = balances.sort((a: any, b: any) => new AssetId(a.asset.id).handle.localeCompare(new AssetId(b.asset.id).handle));
+      data = data.filter((item) => item.balance?.gt(0) || item.reserve?.gt(0) || item.supply?.gt(0));
+    }
+    if (generation == balancesGeneration)
+      balancesCache = { key, time: Date.now(), data };
+    if (balancesPending.get(key) === promise)
+      balancesPending.delete(key);
+    return data;
+  }, (exception) => {
+    if (balancesPending.get(key) === promise)
+      balancesPending.delete(key);
+    throw exception;
+  });
+  balancesPending.set(key, promise);
+  return promise;
+}
 
 export class ApproveTransaction {
   hexMessage: string = '';
@@ -130,10 +184,32 @@ export default function InteractionPage() {
   const [powProgress, setPowProgress] = useState<number | null>(null);
   const [sent, setSent] = useState<{ transaction: any, receipt: any, state: SummaryState } | null>();
   const navigate = useNavigate();
-  const params = useMemo(() => ({
-    transaction: query.get('transaction'),
-    back: query.get('back')
-  }), [query]);
+  const params = useMemo(() => {
+    const packed = query.get('t') ?? query.get('transaction');
+    let transaction: string | null = null;
+    if (packed != null && packed.length > 0) {
+      if (TextUtil.isHexEncoding(packed))
+        transaction = packed;
+      else {
+        try {
+          transaction = decodeTxParam(packed);
+        } catch {
+          transaction = null;
+        }
+      }
+    }
+    const notes = query.getAll('n').length > 0 ? query.getAll('n') : query.getAll('note');
+    const icons = query.getAll('i').length > 0 ? query.getAll('i') : query.getAll('icon');
+    return {
+      transaction,
+      back: query.get('b') ?? query.get('back'),
+      op: query.get('o') ?? query.get('op'),
+      notes: notes.map((text, index) => {
+        const name = icons[index] != null && icons[index].length > 0 ? icons[index] : null;
+        return { text, path: name != null ? NOTE_ICONS[name] ?? null : null };
+      }).filter((x) => x.text.length > 0)
+    };
+  }, [query]);
   const previewTransaction = useMemo((): any | null => {
     if ((program instanceof ApproveTransaction) && program.transaction != null)
       return program.transaction;
@@ -396,7 +472,7 @@ export default function InteractionPage() {
     try {
       const hash = await RPC.submitTransaction(output.data);
       if (hash != null) {
-        AppData.mayResetBuilder = true;
+        invalidateBalances();
         if (AppData.approveTransaction) {
           AppData.approveTransaction({ hash: new Uint256(hash), message: ByteUtil.hexStringToUint8Array(output.data), signature: output.body.signature });
         }
@@ -493,11 +569,7 @@ export default function InteractionPage() {
 
     let assetData: any[] = [];
     try {
-      const balances = await RPC.fetchAll((offset, count) => RPC.getAccountBalances(ownerAddress, offset, count));
-      if (Array.isArray(balances)) {
-        assetData = balances.sort((a, b) => new AssetId(a.asset.id).handle.localeCompare(new AssetId(b.asset.id).handle));
-        assetData = assetData.filter((item) => item.balance?.gt(0) || item.reserve?.gt(0) || item.supply?.gt(0));
-      }
+      assetData = await fetchBalances(ownerAddress + ':' + AppData.getNetwork(), ownerAddress);
     } catch { }
 
     const initial = { asset: new AssetId(), balance: new BigNumber(0), reserve: new BigNumber(0), supply: new BigNumber(0) }
@@ -567,6 +639,24 @@ export default function InteractionPage() {
         </Tooltip>
       </WalletHead>
       <Box className="rt-Card" style={{ padding: 20, borderRadius: 'var(--r-lg)' }}>
+        {
+          params.notes.length > 0 &&
+          <Box className="tx-notes" mb="3">
+            {
+              params.op != null && params.op.length > 0 &&
+              <div className="tx-note-op">{params.op}</div>
+            }
+            {params.notes.map((note, index) =>
+              <div className="tx-note" key={index}>
+                {
+                  note.path != null &&
+                  <span className="tx-note-ico"><Icon path={note.path} size={0.9}></Icon></span>
+                }
+                <span className="tx-note-text">{note.text}</span>
+              </div>)
+            }
+          </Box>
+        }
         <Select.Root size="3" value={asset.toString()} onValueChange={(value) => setAsset(parseInt(value))}>
           <Select.Trigger variant="surface" placeholder="Paying with asset" style={{ width: '100%' }} className={asset >= 0 || !assets.length ? undefined : 'shadow-rainbow-animation'}>
           </Select.Trigger>

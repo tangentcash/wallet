@@ -17,6 +17,7 @@ import { AssetName } from "../components/asset-name";
 import Icon from "../components/icon";
 import { RouteSenderDialog, WithdrawDialog } from "../components/builder";
 import { NativeBuilder } from "../core/program";
+import { ViewLinks } from "../components/view-links";
 import InfiniteScroll from "react-infinite-scroll-component";
 import BigNumber from "bignumber.js";
 
@@ -261,6 +262,11 @@ export default function ExplorerPage() {
         <SegmentedControl.Item value="transactions">Transactions</SegmentedControl.Item>
         <SegmentedControl.Item value="vaults">Vaults</SegmentedControl.Item>
       </SegmentedControl.Root>
+      <ViewLinks links={ [
+        { href: '?view=blocks', label: 'Blocks' },
+        { href: '?view=transactions', label: 'Transactions' },
+        { href: '?view=vaults', label: 'Vaults' }
+      ] } />
       {
         tab == 'blocks' &&
         <InfiniteScroll dataLength={blocks.length} hasMore={moreBlocks} next={findBlocks} loader={<div></div>}>
@@ -483,7 +489,7 @@ export const ssr: SsrPage = {
     const wantBlocks = view == 'blocks';
     const [tip, transactions] = await Promise.all([
       tipNumber().catch(() => 0),
-      wantTransactions ? RPC.getFinalizedTransactions(0, 16, 2).catch(() => null) : Promise.resolve(null)
+      wantTransactions ? Promise.race([RPC.getFinalizedTransactions(0, 16, 2).catch(() => null), new Promise<null>((resolve) => { setTimeout(resolve, 4000); })]) : Promise.resolve(null)
     ]);
     const hashes = wantBlocks && tip > 0 ? await RPC.getBlocks(Math.max(1, tip - blockCount + 1), blockCount).catch(() => null) : null;
     const blocks = Array.isArray(hashes)

@@ -1,7 +1,3 @@
 User-agent: *
-Allow: /
-Disallow: /configure
-Disallow: /interaction
-Disallow: /server
-Disallow: /healthz
+Content-Signal: ai-train=yes, search=yes, ai-input=yes
 Sitemap: https://tangent.cash/sitemap.xml

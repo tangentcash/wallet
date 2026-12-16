@@ -11,7 +11,7 @@ if (marker != null) {
   try {
     const parsed = SsrMarker.deserialize<{ path: string, at: number, data: Record<string, unknown> }>(marker.textContent || '');
     if (parsed != null && typeof parsed.path == 'string' && parsed.path == location.pathname + location.search && Date.now() - parsed.at < SsrMarker.maxAgeMs)
-      AppData.preload(parsed.data);
+      AppData.preload(parsed.data, parsed.path);
   } finally {
     marker.remove();
   }

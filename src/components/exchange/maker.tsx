@@ -464,7 +464,7 @@ export function Maker(props: {
       </div>
       {
         hasStopPrice &&
-        <div className="field-lite">
+        <div className="field-lite ">
           <div className="lab"><span>Stop price · { UiUtil.toAssetSymbol(props.secondaryAsset) }</span><span style={{ color: 'var(--text-3)' }}>{ isTrailing ? 'arms the trailing stop' : 'triggers the order' }</span></div>
           <div className="val">
             <TextField.Root placeholder={ priceHint } type="text" value={state.stopPrice} onChange={(e) => updateState(prev => ({ ...prev, stopPrice: TextUtil.toValue(prev.stopPrice, e.target.value) }))} />

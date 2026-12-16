@@ -18,6 +18,7 @@ import { TransactionView } from "../components/transaction";
 import type { ActivityEntry, BalanceRecord, PreattestationRecord, RewardRecord } from "../core/types";
 import { AppStorage, StorageField } from "../core/storage";
 import WalletHead from "../components/wallet-head";
+import WalletGate from "../components/gate";
 import { PayDialog, SetupDialog } from "../components/builder";
 import BigNumber from "bignumber.js";
 import InfiniteScroll from 'react-infinite-scroll-component';
@@ -289,7 +290,7 @@ export default function AccountPage() {
     await Promise.all(tasks);
   }, [ownerAddress, control]);
   useEffect(() => {
-    AppData.setTitle((control == 'address' ? 'Address of ' : control == 'storage' ? 'Data of ' : 'Balance of ') + UiUtil.toAddress(ownerAddress, 12));
+    AppData.setTitle(ownerAddress.length < 1 ? (AppData.isWalletExists() ? 'Wallet' : 'Set up wallet') : (control == 'address' ? 'Address of ' : control == 'storage' ? 'Data of ' : 'Balance of ') + UiUtil.toAddress(ownerAddress, 12));
   }, [control, ownerAddress]);
   useEffect(() => {
     setControl(search.get('view') == 'address' ? 'address' : search.get('view') == 'data' ? 'storage' : 'balance');
@@ -297,6 +298,10 @@ export default function AccountPage() {
   const seeded = useRef<boolean>(AppData.ssr?.transactions != null);
   const mempoolSeeded = useRef<boolean>(Array.isArray(AppData.ssr?.mempoolTransactions));
   useEffectAsync(async () => {
+    if (ownerAddress.length == 0) {
+      setLoading(false);
+      return;
+    }
     const syncTask = AppData.sync();
     const nextState = { control: control, ownerAddress: ownerAddress, nonce: nonce };
     const seededRun = seeded.current;
@@ -396,6 +401,9 @@ export default function AccountPage() {
       return '—';
     return Math.min(100, Math.round(item.balance.dividedBy(item.supply).toNumber() * 100)).toString() + '%';
   };
+
+  if (paramsId == null && ownerBaseAddress.length == 0)
+    return <WalletGate />;
 
   return (
     <Box>
@@ -542,7 +550,7 @@ export default function AccountPage() {
                 self && (
                   <Box id="tg-bridge-panel" style={{ marginTop: 18 }}>
                     <Vault blockchains={blockchains} blockchain={vaultBlockchain || undefined} assets={allAssets} highlight={!assets.length && !loading} initialWitnessAccounts={vaultWitnessSeed.current} actions={
-                      <Button size="3" variant="surface" className="on-page" style={{ flexShrink: 0, height: 'var(--space-7)' }} onClick={() => setPayOpen(true)}>Spend</Button>
+                      <Button size="3" variant="surface" className="on-page" style={{ flexShrink: 0, height: 'var(--space-7)' }} onClick={() => setPayOpen(true)}>Transfer</Button>
                     }></Vault>
                   </Box>
                 )
@@ -726,7 +734,9 @@ export const ssr: SsrPage = {
   },
   meta(params, data) {
     const owner = params.id ?? '';
-    if (owner.length == 0 || data == null)
+    if (owner.length == 0)
+      return useSsrPageMeta({ title: 'Account', description: 'Your Tangent wallet account: balances, addresses and on-chain activity. Create or restore a wallet to get started.', robots: 'noindex,nofollow' });
+    if (data == null)
       return useSsrPageMeta({ title: 'Address Not Found', description: 'The requested address is invalid on the Tangent blockchain.', robots: 'noindex,nofollow', notFound: true, canonical: null });
 
     const balances = data.balances;

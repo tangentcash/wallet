@@ -1,86 +1,63 @@
-import { mdiContactlessPaymentCircleOutline, mdiDotsCircle, mdiRulerSquareCompass, mdiSquareRoundedBadgeOutline } from "@mdi/js";
-import { useLocation, useNavigate } from "react-router";
+import { mdiDotsCircle, mdiRulerSquareCompass, mdiSquareRoundedBadgeOutline } from "@mdi/js";
+import { Link, useLocation, useNavigate } from "react-router";
 import { AppData } from "../core/app";
 import { useMemo } from "react";
 import Icon from "./icon";
 
 type Route = {
-  path: string | string[],
   name: string,
+  home: string,
   tip: string,
   icon: string,
-  nested?: boolean,
-  disabled?: (path: string) => boolean
+  sections: string[]
 };
 
 const inclusions: Route[] = [
-  { path: ['/', '/explorer', '/block', '/transaction', '/account', '/program'], name: 'Hub', tip: 'Account & Blockchain', icon: mdiSquareRoundedBadgeOutline },
-  { path: ['/markets', '/market', '/swaps'], name: 'Dex', tip: 'Trade & Analyze', icon: mdiRulerSquareCompass, nested: true },
-  { path: ['/interaction'], name: 'Pay', tip: 'Pay & Interact', icon: mdiContactlessPaymentCircleOutline },
-  { path: ['/configure', '/terms-of-use'], name: 'App', tip: 'Info & Settings', icon: mdiDotsCircle }
+  { name: 'Home', home: '/', tip: 'Trade & Analyze', icon: mdiRulerSquareCompass, sections: ['', 'markets', 'market', 'swaps', 'swap'] },
+  { name: 'Wallet', home: '/account', tip: 'Account & Blockchain', icon: mdiSquareRoundedBadgeOutline, sections: ['account', 'vault', 'explorer', 'interaction', 'block', 'transaction', 'program'] },
+  { name: 'More', home: '/configure', tip: 'Info & Settings', icon: mdiDotsCircle, sections: ['configure', 'terms-of-use', 'privacy-policy'] }
 ];
 
 export function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
-  const routes = useMemo((): (Route & { selected: boolean, inner: boolean })[] | null => {
-    const toLongestString = (x: string[]) => {
-      let target = '';
-      for (let i = 0; i < x.length; i++) {
-        if (target.length < x[i].length)
-          target = x[i];
-      }
-      return target;
-    };
-    const sortedSubtypes = [...inclusions].sort((a, b) => {
-      if (a.path == '*')
-        return Number.MAX_SAFE_INTEGER;
-      else if (b.path == '*')
-        return Number.MIN_SAFE_INTEGER;
-
-      let aPath = Array.isArray(a.path) ? toLongestString(a.path) : a.path;
-      let bPath = Array.isArray(b.path) ? toLongestString(b.path) : b.path;
-      return bPath.length - aPath.length
-    });
-    const selected = (sortedSubtypes.find((item) => {
-      const targets = typeof item.path == 'string' ? [item.path] : item.path;
-      for (let i = 0; i < targets.length; i++) {
-        const target = targets[i];
-        if (target != '/' ? location.pathname.startsWith(target) : target == location.pathname) {
-          return true;
-        }
-      }
-      return false;
-    }) || sortedSubtypes[sortedSubtypes.length - 1]).path;
+  const routes = useMemo(() => {
+    const segment = '/' + (location.pathname.split('/')[1] || '');
+    const match = inclusions.find((item) => item.sections.indexOf(segment.slice(1).toLowerCase()) != -1);
     return inclusions.map((item) => ({
       ...item,
-      selected: item.path == selected,
-      inner: item.path == selected ? (typeof item.path == 'string' || (item.path[0] == '/' ? location.pathname != '/' : !(item.nested ? item.path[0].startsWith(location.pathname) : location.pathname.startsWith(item.path[0])))) : false
+      selected: match == item,
+      inner: match == item && item.home != segment
     }));
   }, [location.pathname]);
 
   AppData.state.setNavigation = navigate;
   if (!routes)
     return <></>;
-  
+
   return (
     <nav className="tabbar" role="navigation">
       {
         routes.map((item) =>
+          item.selected && !item.inner ?
           <button
-            key={typeof item.path == 'string' ? item.path : item.path[0]}
-            className={ [ item.name == 'Dex' ? 'dex-mode' : '', item.selected ? 'active' : '', item.inner ? 'inner' : '' ].filter(Boolean).join(' ') }
-            title={ item.selected && item.inner ? 'Back to ' + item.name : item.tip }
-            disabled={item.disabled ? item.disabled(location.pathname) : false}
-            onClick={() => {
-              if (!item.selected || item.inner) {
-                navigate(typeof item.path == 'string' ? item.path : item.path[0]);
-              }
-            }}
+            key={item.name}
+            className="active"
+            aria-current="page"
+            title={item.tip}
           >
             <Icon path={item.icon} size={1} />
-            <span>{item.name == 'Pay' ? (AppData.getWalletAddress() ? 'Pay' : 'Try') : item.name}</span>
-          </button>
+            <span>{item.name}</span>
+          </button> :
+          <Link
+            key={item.name}
+            to={item.home}
+            className={ [ item.selected ? 'active' : '', item.inner ? 'inner' : '' ].filter(Boolean).join(' ')}
+            title={ item.selected && item.inner ? 'Back to ' + item.name : item.tip }
+          >
+            <Icon path={item.icon} size={1} />
+            <span>{item.name}</span>
+          </Link>
         )
       }
     </nav>

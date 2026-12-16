@@ -24,7 +24,7 @@ export type MarkerData = {
 };
 
 export class SsrMarker {
-  static readonly maxAgeMs = 90000;
+  static readonly maxAgeMs = 660000;
 
   static serialize(marker: MarkerData): string {
     return JSON.stringify(SsrMarker.tag(marker)).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, '');
@@ -315,17 +315,19 @@ export class AppData {
     account: null,
     appearance: 'dark'
   };
-  static mayResetBuilder: boolean = false;
+
   static mayNotify: boolean = false;
   static platform: 'desktop' | 'mobile' | 'unknown' = 'unknown';
   static wallet: WalletKeychain | null = null;
   static tip: BigNumber | null = null;
   static tauriRef: any = null;
   static ssr: Record<string, unknown> | null = null;
+  static ssrPath: string | null = null;
   static approveTransaction: ((proof: { hash: Uint256, message: Uint8Array, signature: Hashsig } | null) => void) | null = null;
 
-  static preload(data: Record<string, unknown> | null): void {
+  static preload(data: Record<string, unknown> | null, path?: string | null): void {
     this.ssr = data;
+    this.ssrPath = data != null ? path ?? null : null;
     const seed = data != null && 'tip' in data ? data.tip : undefined;
     const tip = typeof seed == 'number' || typeof seed == 'string' ? new BigNumber(seed) : BigNumber.isBigNumber(seed) ? seed : null;
     this.tip = tip != null && tip.isFinite() ? tip : null;
@@ -859,6 +861,9 @@ export class AppData {
     const account = this.isWalletReady() ? this.wallet?.address : null;
     return account || this.props.account;
   }
+  static getNetwork(): string {
+    return AppStorage.get(StorageField.Network) || this.defaultNetwork();
+  }
   static hasWalletSecretKey(): boolean {
     return this.getWalletSecretKey() != null;
   }
@@ -893,29 +898,32 @@ export const ROUTE_DEFS: { id: string, path: string }[] = [
   { id: 'block', path: '/block/:id' },
   { id: 'transaction', path: '/transaction/:id' },
   { id: 'program', path: '/program/:id' },
-  { id: 'account', path: '/account/:id' },
+  { id: 'account', path: '/account/:id?' },
+  { id: 'vault', path: '/vault' },
   { id: 'terms-of-use', path: '/terms-of-use' },
   { id: 'privacy-policy', path: '/privacy-policy' },
   { id: 'orderbook', path: '/market/:orderbook' },
   { id: 'markets', path: '/markets/:account?' },
-  { id: 'swaps', path: '/swaps/:booking?' }
+  { id: 'swaps', path: '/swaps/:booking?' },
+  { id: 'swap', path: '/swap/:booking' }
 ];
 
 const PAGE_LOADERS = {
-  landing: () => import("../pages/landing"),
   explorer: () => import("./../pages/explorer"),
   'terms-of-use': () => import("./../pages/terms-of-use"),
   'privacy-policy': () => import("./../pages/privacy-policy"),
   error: () => import("./../pages/error"),
   configure: () => import("./../pages/configure"),
   account: () => import("./../pages/account"),
+  vault: () => import("./../pages/vault"),
   block: () => import("./../pages/block"),
   transaction: () => import("./../pages/transaction"),
   program: () => import("./../pages/program"),
   interaction: () => import("./../pages/interaction"),
   markets: () => import("../pages/exchange/markets"),
   orderbook: () => import("../pages/exchange/orderbook"),
-  swaps: () => import("../pages/exchange/swaps")
+  swaps: () => import("../pages/exchange/swaps"),
+  swap: () => import("../pages/exchange/swaps")
 } satisfies Record<string, () => Promise<{ default: ComponentType, ssr?: SsrPage }>>;
 const SSR_PAGES: Record<string, ReactNode> = { };
 const SSR_HANDLERS: Record<string, SsrPage | undefined> = { };
@@ -945,7 +953,7 @@ export function useSsrPage(id: string): SsrPage | undefined {
 }
 export function Page(props: { id: string }): ReactNode {
   if (props.id == 'home')
-    return AppData.isWalletExists() ? <Page id="account" /> : (AppData.isApp() ? <Page id="interaction" /> : <Page id="landing" />);
+    return <Page id="markets" />;
 
   if (AppData.isSSR())
     return SSR_PAGES[props.id] ?? null;

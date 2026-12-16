@@ -4,7 +4,8 @@ import { NodeHtmlMarkdown } from 'node-html-markdown';
 import { parse, TextNode, type Node, HTMLElement as HtmlElement } from 'node-html-parser';
 import { RPC } from 'tangentsdk/rpc';
 import { AssetId } from 'tangentsdk/algorithm';
-import { Exchange } from './exchange';
+import { UiUtil } from 'tangentsdk/ui';
+import { Exchange, AggregatedPair } from './exchange';
 import { renderOgImage } from './og';
 import { tipNumber } from './utils';
 import { App, AppData, ROUTE_DEFS, useSsrPageMeta, useSsrPage, useSsrPages, SsrMarker, type SsrPageMeta } from './app';
@@ -126,13 +127,24 @@ function renderHead(meta: SsrPageMeta): { title: string, tags: string } {
   return { title: escapeAttribute(title), tags: tags.join('') };
 }
 function homeMeta(data: Record<string, unknown> | null): SsrPageMeta {
-  if (data?.balances != null)
-    return useSsrPageMeta({ title: 'Wallet', description: 'Signed-in wallet dashboard of Tangent: balances, activity and market positions.', robots: 'noindex,nofollow' });
+  const stats: { label: string, value: string, delta?: string, labelAccent?: boolean }[] = [];
+  const rawPairs = data?.pairs;
+  if (Array.isArray(rawPairs)) {
+    const top = (rawPairs as AggregatedPair[])
+      .filter((pair) => pair?.primaryAsset != null && pair.secondaryAsset != null && pair.price?.close != null)
+      .sort((a, b) => (b.price.totalLiquidity?.toNumber() ?? 0) - (a.price.totalLiquidity?.toNumber() ?? 0))
+      .slice(0, 3);
+    for (const pair of top) {
+      const symbol = UiUtil.toAssetSymbol(pair.primaryAsset) + '/' + UiUtil.toAssetSymbol(pair.secondaryAsset);
+      stats.push({ label: symbol, value: UiUtil.toMoney(null, pair.price.close), labelAccent: true });
+    }
+  }
 
   return useSsrPageMeta({
     title: BRAND + ': Buy & Sell Cryptocurrencies / On-chain DEX',
     description: DEFAULT_DESCRIPTION,
-    jsonLd: siteJsonLd()
+    jsonLd: siteJsonLd(),
+    image: stats.length > 0 ? stats : null
   });
 }
 function notFoundMeta(): SsrPageMeta {
@@ -299,7 +311,7 @@ export class Renderer {
         : handler?.meta != null
           ? handler.meta(params, data, query)
           : useSsrPageMeta({ title: BRAND, description: DEFAULT_DESCRIPTION });
-    AppData.preload(data);
+    AppData.preload(data, path);
     let html = renderToString(<App location={path} />);
     AppData.preload(null);
     if (data != null)
@@ -354,10 +366,7 @@ export class Renderer {
     return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls.join('') + '</urlset>';
   }
   private static async loadHome(query: URLSearchParams): Promise<Record<string, unknown> | null> {
-    const owner = AppData.props.account;
-    if (owner == null || owner.length == 0)
-      return await useSsrPage('landing')?.load?.({}, query) ?? null;
-    return await useSsrPage('account')?.load?.({ id: owner }, query) ?? null;
+    return await useSsrPage('markets')?.load?.({}, query) ?? null;
   }
   private static async prepare(): Promise<void> {
     if (Renderer.registered)

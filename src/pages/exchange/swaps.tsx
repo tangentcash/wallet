@@ -389,6 +389,22 @@ function SlippageGear({ slippage, setSlippage, error, warn }: { slippage: string
     </Dialog.Content>
   </Dialog.Root>;
 }
+function SwapHistorySkeleton() {
+  return <div style={{ display: 'flex', flexDirection: 'column', overflowX: 'clip' }}>
+    {
+      [0, 1, 2].map((i) =>
+        <div className="card ams-hist-row" key={i} style={{ pointerEvents: 'none' }}>
+          <span className="skel" style={{ width: 40, height: 40, borderRadius: 12, flex: 'none', display: 'inline-block' }}></span>
+          <div className="ams-hist-text">
+            <span className="skel" style={{ display: 'block', width: '55%', height: 13, borderRadius: 6, marginBottom: 6 }}></span>
+            <span className="skel" style={{ display: 'block', width: '35%', height: 9, borderRadius: 6 }}></span>
+          </div>
+          <span className="skel" style={{ width: 64, height: 20, borderRadius: 999, flex: 'none', display: 'inline-block' }}></span>
+        </div>
+      )
+    }
+  </div>;
+}
 function SwapHistory() {
   const equity = useEquity();
   const [mode, setMode] = useState<'all' | 'mine'>('all');
@@ -448,9 +464,6 @@ function SwapHistory() {
     setRows([]);
     await find();
   }, [mode]);
-  if (rows.length < 1 && mode == 'all' && more)
-    return null;
-
   const wordsOf = (row: Booking): string => {
     const from = symbolOf(assetIdOf(row.asset));
     const to = row.outAsset != null ? symbolOf(assetIdOf(row.outAsset)) : null;
@@ -459,9 +472,12 @@ function SwapHistory() {
 
     return to != null ? `Swap ${from} into ${to}` : `Swap ${from}`;
   };
-  return <div className="ams-hist fx-in">
+  return <div className="ams-hist">
     <div className="ams-hist-head"><Icon path={mdiHistory} size={0.8}></Icon>{mode == 'mine' ? 'My swaps' : 'Recent swaps'}<span className="ams-hist-switch"><button className={'ams-hist-seg' + (mode == 'all' ? ' on' : '')} onClick={() => setMode('all')}>All</button><button className={'ams-hist-seg' + (mode == 'mine' ? ' on' : '')} onClick={() => setMode('mine')}>Mine</button></span></div>
-    <InfiniteScroll dataLength={rows.length} hasMore={more} next={find} loader={<div className="dim tiny" style={{ padding: '10px 14px' }}>Loading more…</div>}>
+    {
+      !loaded && rows.length < 1 ?
+      <SwapHistorySkeleton /> :
+      <InfiniteScroll dataLength={rows.length} hasMore={more} next={find} loader={<div className="dim tiny" style={{ padding: '10px 14px' }}>Loading more…</div>}>
       {loaded && rows.length < 1 ? <div className="ams-hist-empty fx-in">{mode == 'mine' ? 'No swaps found for this wallet yet' : 'No completed swaps on this DEX yet'}</div> : null}
       <div style={{ display: 'flex', flexDirection: 'column', overflowX: 'clip' }}>
         {rows.map((row) => {
@@ -471,7 +487,7 @@ function SwapHistory() {
           const pay = assetIdOf(row.asset);
           const out = row.outAsset != null ? assetIdOf(row.outAsset) : null;
           const fiat = fiatValue(equity, pay, row.amount);
-          return <Link className="card ams-hist-row fx-in" key={row.id} to={`/swaps/${bookingQuery(pay, row.amount, row.id)}`}>
+          return <Link className="card ams-hist-row fx-in" key={row.id} to={`/swap/${bookingQuery(pay, row.amount, row.id)}`}>
             <div className="ams-hist-icons">
               <AssetImage asset={new AssetId(pay)} size="2" style={{ width: 40, height: 40 }}></AssetImage>
               {out != null ? <span className="ams-hist-badge"><AssetImage asset={new AssetId(out)} size="1" style={{ width: 18, height: 18 }}></AssetImage></span> : null}
@@ -484,11 +500,12 @@ function SwapHistory() {
           </Link>;
         })}
       </div>
-    </InfiniteScroll>
+      </InfiniteScroll>
+    }
   </div>;
 }
 const SWAP_SELECTION = '__swap_selection__';
-function NewSwap() {
+export function BookingUI(props: { onRouter?: () => any }) {
   const navigate = useNavigate();
   const equity = useEquity();
   const [contract, setContract] = useState<{ account: string } | null>(Exchange.amsContract());
@@ -608,7 +625,7 @@ function NewSwap() {
         tokenPath: quote.legs,
         feePath: quote.feeLegs
       });
-      navigate(`/swaps/${bookingQuery(payAsset.id, amount)}`, { replace: true });
+      navigate(`/swap/${bookingQuery(payAsset.id, amount)}`, { replace: true });
     } catch (exception: any) {
       setError(exception?.message != null ? String(exception.message) : 'booking failed');
       setBooking(false);
@@ -684,13 +701,14 @@ function NewSwap() {
   const amountInNumeric = new BigNumber(amountIn || '0');
   const slipNumeric = new BigNumber(slippage || '0');
   return <>
-    {contract == null ? (Exchange.ready ? <div className="ams-empty fx-in">
-      <div className="ams-empty-title">No AMS contract registered</div>
-      <div className="ams-empty-body">The exchange has not published an atomic swap contract.</div>
-    </div> : null) : <div className="fx-in">
+    <div>
     <div className="card-head" style={{ margin: '4px 2px 10px' }}>
       <div className="card-title">Atomic swap</div>
-      <Link to="/markets" className="settled-toggle" style={{ textDecoration: 'none', color: 'var(--blue-11)' }}>Simple swap<Icon path={mdiArrowRight} size={0.7}></Icon></Link>
+      {
+        props.onRouter != null ?
+        <button className="settled-toggle" style={{ color: 'var(--info)', background: 'none' }} onClick={props.onRouter}>Simple swap<Icon path={mdiArrowRight} size={0.7}></Icon></button> :
+        <Link to="/markets?view=market-router" className="settled-toggle" style={{ textDecoration: 'none', color: 'var(--info)' }}>Simple swap<Icon path={mdiArrowRight} size={0.7}></Icon></Link>
+      }
     </div>
     <div className="swap-box">
       <div className="swap-lab"><span>Pay · any token</span><span>{ fiatValue(equity, payAsset?.id, amountIn.length > 0 ? amountIn : '0') }</span></div>
@@ -721,7 +739,7 @@ function NewSwap() {
         </AssetSelector>
       </div>
     </div>
-    <div className={ 'field-lite' + (addressError != null && routing.length > 0 ? ' err' : '') }>
+    <div className={ 'field-lite field-lite-card' + (addressError != null && routing.length > 0 ? ' err' : '') }>
       <div className="lab"><span>Max slippage</span><span style={{ color: 'var(--text-3)' }}>max value loss { slippage.length > 0 ? slippage + '%' : '0%' }</span></div>
       <div className="val" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
@@ -742,8 +760,8 @@ function NewSwap() {
     </div>
     { ready || quoting || booking ? <Button className="btn-brand btn-cta btn-block" color="jade" disabled={!ready} loading={quoting || booking} onClick={submit}>
       { booking ? 'Booking…' : payAsset != null && receiveAsset != null ? `Swap ${payAsset.token || payAsset.chain} to ${receiveAsset.token || receiveAsset.chain}` : 'Swap tokens' }
-    </Button> : <button className="btn-block" disabled style={{ background: 'var(--elev)', color: 'var(--text-3)', border: 0, borderRadius: 'var(--r-md)', height: 48, fontWeight: 700, fontSize: 14, cursor: 'not-allowed', opacity: 0.6 }}>{ quote?.error != null ? 'No routes for the swap.' : 'Swap tokens' }</button> }
-    {quote?.received != null && amountInNumeric.gt(0) && payAsset != null && receiveAsset != null ? <div className="ams-fee-line fx-in" style={{ marginTop: 12 }}>1 {payAsset.token || payAsset.chain} ≈ {toFancyMoney(null, new BigNumber(quote.received).div(amountIn))} {receiveAsset.token || receiveAsset.chain}{bridge != null ? <span className="dim tiny"> · {toFancyMoney(null, bridge.feeRate)} {baseSymbol} gas fee{fiatValue(equity, baseAsset, bridge.feeRate) != null ? ` (${fiatValue(equity, baseAsset, bridge.feeRate)})` : ''}</span> : null}</div> : null}
+    </Button> : <button className="btn-block" disabled style={{ background: 'var(--elev)', color: 'var(--text-3)', border: 0, borderRadius: 'var(--r-md)', height: 48, fontWeight: 700, fontSize: 14, cursor: 'not-allowed', opacity: 0.6 }}>{ contract == null ? 'Atomic swaps not supported' : quote?.error != null ? 'No routes for the swap.' : 'Swap tokens' }</button> }
+    {quote?.received != null && amountInNumeric.gt(0) && payAsset != null && receiveAsset != null ? <div className="ams-fee-line" style={{ marginTop: 12 }}>1 {payAsset.token || payAsset.chain} ≈ {toFancyMoney(null, new BigNumber(quote.received).div(amountIn))} {receiveAsset.token || receiveAsset.chain}{bridge != null ? <span className="dim tiny"> · {toFancyMoney(null, bridge.feeRate)} {baseSymbol} gas fee{fiatValue(equity, baseAsset, bridge.feeRate) != null ? ` (${fiatValue(equity, baseAsset, bridge.feeRate)})` : ''}</span> : null}</div> : null}
     {!slippageOk ? <BookingError>{/^\d*\.?\d+$/.test(slippage) ? 'max slippage is 50% - higher trades far below market' : 'set a slippage value, e.g. 0.50'}</BookingError> : null}
     {addressError != null ? <BookingError>{addressError}</BookingError> : null}
     {sameAsset ? <BookingError>choose two different assets</BookingError> : null}
@@ -751,7 +769,7 @@ function NewSwap() {
     {feeError != null ? <BookingError>{feeError}</BookingError> : null}
     {error != null ? <BookingError>{error}</BookingError> : null}
     {quote?.capped === true && new BigNumber(amountIn || '0').gt(0) ? <BookingError><b>Cannot route the full amount.</b> Only part of it is fillable within the slippage limit and available liquidity — atomic swaps are all-or-none and will not execute. Lower the amount or raise max slippage.</BookingError> : null}
-  </div>}
+  </div>
     <SwapHistory />
   </>;
 }
@@ -1662,7 +1680,7 @@ export default function SwapsPage() {
   }, [params.booking, target, booking, loading, stale, outSymbol]);
 
   if (params.booking == null || params.booking.length < 1) {
-    return <div className="ams-app"><AmsHeader /><NewSwap /></div>;
+    return <div className="ams-app"><AmsHeader /><BookingUI /></div>;
   } else if (target == null) {
     return <div className="ams-app"><AmsHeader />
       <div className="ams-empty fx-in">
