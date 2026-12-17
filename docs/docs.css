@@ -1,7 +1,11 @@
 [data-md-color-primary=black] .md-header {
-    background-color: #000;
+    background-color: #0B0D0C;
+}
+
+[data-md-color-primary=black] {
+    --md-default-bg-color: #F2F4F3;
 }
 
 [data-md-color-scheme=slate] {
-    --md-default-bg-color: #000;
+    --md-default-bg-color: #0B0D0C;
 }

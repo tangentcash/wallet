@@ -8,14 +8,12 @@ The Web version needs no installation and works in any modern browser.
 
 1. Open your preferred web browser.
 2. Navigate to [https://tangent.cash](https://tangent.cash).
-3. Press **Open Wallet** — the app loads locally in your browser; create a new wallet or import an existing one.
+3. The wallet loads locally in your browser — create a new wallet or import an existing one right on the gate screen.
 
 **Benefits of the Web Version:**
 - No installation required
 - Accessible from any device with a web browser
 - Always the latest version
-
-![Tangent Wallet landing page](./../assets/02-install/1.png)
 
 ## Desktop Version
 

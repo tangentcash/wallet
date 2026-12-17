@@ -464,8 +464,14 @@ export class Exchange {
       this.ready = false;
       this.equityAsset = asset;
       AppStorage.set(ExchangeField.EquityAsset, this.equityAsset.chain);
-      if (typeof document != 'undefined')
-        document.cookie = `tgq=${encodeURIComponent(this.equityAsset.chain || '')}; Path=/; Max-Age=31536000; SameSite=Lax${typeof location != 'undefined' && location.protocol == 'https:' ? '; Secure' : ''}`;
+      if (typeof document != 'undefined') {
+        const secure = typeof location != 'undefined' && location.protocol == 'https:' ? '; Secure' : '';
+        const chain = this.equityAsset.chain || '';
+        if (chain == 'USD')
+          document.cookie = `tgq=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+        else
+          document.cookie = `tgq=${encodeURIComponent(chain)}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+      }
       return true;
     }
     return false;

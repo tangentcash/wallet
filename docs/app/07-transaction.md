@@ -16,7 +16,7 @@ Expanded, the element reveals the full set of fields describing the transaction'
 A unique identifier for the transaction — its digital fingerprint, used to locate and reference it anywhere in the network.
 
 ### Status
-The execution result: a green `SUCCESS` pill for executed transactions, a red `REVERTED` one for failures, with the failure reason included when available.
+The execution result: a green `FINALIZED` pill (with the confirmation count) for executed transactions, a red `REVERTED` one for failures, with the failure reason included when available, and a `IN MEMPOOL` badge while the transaction waits for inclusion.
 
 ### Block
 The number of the block that included the transaction; the block number is a link to its [Block page](08-block.md).

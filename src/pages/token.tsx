@@ -200,8 +200,8 @@ export default function TokenPage() {
         </div>
       </div>
       {
-        !isCoin && witness == null &&
-        <div className="callout warn">
+        !isCoin && witness == null && asset.chain != Chain.policy.TOKEN_NAME &&
+        <div className="callout warn" style={{ marginTop: 14 }}>
           <Icon path={mdiAlertCircleOutline} size={1}></Icon>
           <span>No witness registration found for this asset — it either pre-dates witness records or was never registered on Tangent.</span>
         </div>

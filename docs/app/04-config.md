@@ -1,14 +1,14 @@
-# Config Page
+# Settings Page
 
-The App page (bottom-right of the navigation bar) collects everything about the client itself: wallet management, backups, appearance and RPC server settings.
+The Settings page (the **More** tab of the navigation bar) collects everything about the client itself: wallet management, backups, appearance and RPC server settings.
 
-![App settings](./../assets/04-config/1.png)
+![Settings page](./../assets/04-config/1.png)
 
 ## Wallet Section
 
 ### Switch Wallet
 
-The first row shows the active account. The dropdown lists every account stored on this device — pick one to switch to it, or use **Add wallet** to create or import an additional wallet next to the current one.
+The first row shows the active account. The dropdown lists every account stored on this device — pick one to switch to it, use the *next unused key* row to derive the following account of the current seed, or press **Add wallet** to create or import an additional wallet next to the current one.
 
 ### Backup Wallet
 
@@ -28,24 +28,23 @@ The first row shows the active account. The dropdown lists every account stored 
 
 ### Destroy Wallet
 
-*Destroy wallet* erases the encrypted keys from this device. A confirmation dialog explains that on-chain funds at your address are untouched and can be recovered anywhere with the phrase. When several wallets are stored, the dialog distinguishes **Wipe wallet** (active wallet only) from **Wipe all**.
+*Destroy wallet* erases the encrypted keys from this device. A confirmation dialog explains that on-chain funds at your address are untouched and can be recovered anywhere with the phrase.
 
 ![Destroy confirmation](./../assets/04-config/4.png)
 
 ## Client Section
 
-### Manage Client App
+### Other options
 
-- **Debug app** — opens the developer tools (Desktop version only).
 - **Restart client** — reloads the application.
 - **Reset network** — re-acquires the RPC connection and refreshes network settings.
 - **Clear cache** — erases the locally cached RPC data.
 
 ![Client menu](./../assets/04-config/3.png)
 
-### Lights
+### Color scheme
 
-A switch toggles between the dark theme (inverted surfaces, the default) and the light theme for bright rooms.
+A switch toggles between the dark theme (the default) and the light theme for bright rooms.
 
 ![Light theme](./../assets/04-config/5.png)
 
@@ -58,10 +57,10 @@ Shows the build license — MIT, open source — linking to the full license and
 ### RPC Servers
 
 - **Validator RPC** (`hostname:port`) — the node serving blocks, accounts and the mempool. Leave empty for the built-in default or point the app at your own node.
-- **Exchange RPC** (`http://…`) — the read-only DEX indexer used by the Dex tab.
+- **Exchange RPC** (`https://…`) — the read-only DEX indexer used by the trading interface.
 
 Press **Save RPC settings** to apply. Custom endpoints are persisted per device.
 
 ### Connection Status
 
-Below the fields the app reports the live connection state — an `ONLINE`/`OFFLINE` badge and accumulated traffic (`↓↑` bytes) — with a **Reset** chip to re-handshake without touching the saved addresses.
+Below the fields the app reports the live connection state — an `ONLINE`/`OFFLINE` badge and accumulated traffic (`↑↓` bytes) — with a **Reset** chip to re-handshake without touching the saved addresses.

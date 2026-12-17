@@ -846,7 +846,11 @@ export class AppData {
   }
   static setCookie() {
     try {
-      document.cookie = `tga=${encodeURIComponent(this.props.account || '')}; Path=/; Max-Age=${this.props.account ? 31536000 : 0}; SameSite=Lax${typeof location != 'undefined' && location.protocol == 'https:' ? '; Secure' : ''}`;
+      const secure = typeof location != 'undefined' && location.protocol == 'https:' ? '; Secure' : '';
+      if (this.props.account != null && this.props.account.length > 0)
+        document.cookie = `tga=${encodeURIComponent(this.props.account)}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+      else
+        document.cookie = `tga=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
     } catch { }
   }
   static getWalletMnemonic(): string[] | null | undefined {

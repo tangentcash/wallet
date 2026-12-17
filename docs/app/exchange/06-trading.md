@@ -1,6 +1,6 @@
 # Trading Page
 
-The trading terminal opens on any pair from the Trade tab. The left side is the chart; the right side is the control column with four tabs: **Market**, **Order**, **Book** and **Logs**.
+The trading terminal opens on any pair from the Trade tab, at `/market/<pay-asset>/<receive-asset>`. Both segments accept a hex asset id or a handle — `BTC` for coins, `TAN:USDC:<contract>` for tokens — so terminal addresses are readable and shareable. The left side is the chart with the market summary cards below it; the right side is the control column with three tabs: **Order**, **Book** and **Logs**. On phones the layout stacks and gains a fourth **Market** tab in front.
 
 ![Trading terminal](./../../assets/exchange/06-trading/1.png)
 
@@ -61,4 +61,4 @@ The Logs tab streams market activity: fills, pushes and pulls of book liquidity 
 
 ## Token Unification
 
-Orders and pools can use **unified tokens**: variants of the same asset (for example USDT on different chains) are summed and traded as one unified Tangent token. After a trade, unified balances convert back to their original forms from the Wallet tab, without fees.
+Orders and pools can use **unified tokens**: variants of the same asset (for example USDT on different chains) are summed and traded as one unified Tangent token. After a trade, unified balances convert back to their original forms from the Balance tab, without fees.

@@ -12,7 +12,7 @@ import { AddressView, toTextAddress } from "../components/address";
 import { Link, useNavigate } from "react-router";
 import { AlertBox, AlertType } from "../components/alert";
 import type WcAdapterComponent from "./wc/adapter";
-import { mdiAlertCircleOutline, mdiClose, mdiInformationOutline, mdiPlus } from "@mdi/js";
+import { mdiAlertCircleOutline, mdiClose, mdiInformationOutline, mdiPlus, mdiWeb } from "@mdi/js";
 import { addressToMemo, WcAsset, WcContext } from "./wc/types";
 import { BigStorage } from "../core/storage";
 import { TextUtil } from "tangentsdk/text";
@@ -316,6 +316,14 @@ export default function Vault(props: { blockchains: any[], assets: any[], blockc
             </Box>
             { props.actions }
           </Flex>
+          {
+            blockchain == null &&
+            <div className="card empty" style={{ marginTop: 14 }}>
+              <div className="art"><Icon path={mdiWeb} size={1.6}></Icon></div>
+              <h4>Select a network</h4>
+              <p>Choose an external chain to top up your Tangent account through its vaults, or to send assets back out.</p>
+            </div>
+          }
           {
             blockchain != null &&
             <div style={{ marginTop: 12 }}>
