@@ -1,4 +1,4 @@
-import { mdiChevronDown, mdiChevronRight, mdiDeleteOutline, mdiDownload, mdiInformationOutline, mdiLockOutline, mdiPlus, mdiRefresh, mdiScaleBalance, mdiWeatherNight, mdiWeatherSunny } from "@mdi/js";
+import { mdiChevronDown, mdiChevronRight, mdiCookieOutline, mdiDeleteOutline, mdiDownload, mdiInformationOutline, mdiLockOutline, mdiPlus, mdiRefresh, mdiScaleBalance, mdiWeatherNight, mdiWeatherSunny } from "@mdi/js";
 import { AlertDialog, Box, Button, DropdownMenu, Flex, Switch, TextField, Tooltip } from "@radix-ui/themes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertBox, AlertType } from "../components/alert";
@@ -326,10 +326,15 @@ export default function SettingsPage() {
         </AlertDialog.Root>
       </div>
       <div className="card" style={{ padding: '6px 18px' }}>
-        <div className="srow" style={{ cursor: 'default' }}>
+        <div className="srow" style={{ cursor: 'pointer' }} onClick={(e) => { if ((e.target as HTMLElement).closest('button[role="switch"]') != null) return; AppData.setAppearance(AppData.props.appearance != 'light' ? 'light' : 'dark'); }}>
           <span className="ic"><Icon path={AppData.props.appearance == 'light' ? mdiWeatherSunny : mdiWeatherNight} size={0.95}></Icon></span>
           <span className="t"><b>Color scheme</b><span>{ AppData.props.appearance == 'light' ? 'Light theme for bright rooms' : 'Dark theme for unlit rooms' }</span></span>
           <Switch size="2" checked={ AppData.props.appearance == 'light' } onCheckedChange={(v) => AppData.setAppearance(v ? 'light' : 'dark')} aria-label={AppData.props.appearance == 'light' ? 'Light theme' : 'Dark theme'} />
+        </div>
+        <div className="srow" style={{ cursor: 'pointer' }} onClick={(e) => { if ((e.target as HTMLElement).closest('button[role="switch"]') != null) return; AppData.setCookiesDisabled(!AppData.props.disableCookies); }}>
+          <span className="ic"><Icon path={mdiCookieOutline} size={0.95}></Icon></span>
+          <span className="t"><b>Disable cookies</b><span>Clears stored cookies; nothing is stored while enabled</span></span>
+          <Switch size="2" checked={ AppData.props.disableCookies } onCheckedChange={(v) => AppData.setCookiesDisabled(v)} aria-label="Disable cookies" />
         </div>
         <DropdownMenu.Root>
           <DropdownMenu.Trigger>

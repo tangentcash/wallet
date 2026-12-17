@@ -338,7 +338,8 @@ export enum ExchangeField {
   PortfolioMarket = '__portfolio_market__',
   PortfolioMockPairs = '__mock_pairs__',
   AssetsHistory = '__assets_history__',
-  EquityAsset = '__equity_asset__'
+  EquityAsset = '__equity_asset__',
+  SwapSelection = '__swap_selection__'
 }
 
 export class Exchange {
@@ -464,17 +465,28 @@ export class Exchange {
       this.ready = false;
       this.equityAsset = asset;
       AppStorage.set(ExchangeField.EquityAsset, this.equityAsset.chain);
-      if (typeof document != 'undefined') {
-        const secure = typeof location != 'undefined' && location.protocol == 'https:' ? '; Secure' : '';
-        const chain = this.equityAsset.chain || '';
-        if (chain == 'USD')
-          document.cookie = `tgq=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
-        else
-          document.cookie = `tgq=${encodeURIComponent(chain)}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
-      }
+      this.syncCookie();
       return true;
     }
     return false;
+  }
+  static restoreCookie(): void {
+    const chain = AppStorage.get(ExchangeField.EquityAsset);
+    if (typeof chain == 'string' && chain.length > 0)
+      this.setEquityAsset(AssetId.fromHandle(chain));
+    this.syncCookie();
+  }
+  static syncCookie(): void {
+    if (typeof document == 'undefined')
+      return;
+    try {
+      const secure = AppData.cookieSecure();
+      const chain = this.equityAsset.chain || '';
+      if (chain == 'USD' || AppData.props.disableCookies)
+        document.cookie = `tgq=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+      else
+        document.cookie = `tgq=${encodeURIComponent(chain)}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+    } catch { }
   }
   static preload(data: any): void {
     if (data == null || typeof data != 'object')

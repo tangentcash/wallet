@@ -294,7 +294,8 @@ export type AppProps = {
   validator: string | null,
   exchange: string | null,
   account: string | null,
-  appearance: 'dark' | 'light'
+  appearance: 'dark' | 'light',
+  disableCookies: boolean
 }
 
 export enum AppPermission {
@@ -320,7 +321,8 @@ export class AppData {
     validator: null,
     exchange: null,
     account: null,
-    appearance: 'dark'
+    appearance: 'dark',
+    disableCookies: false
   };
 
   static mayNotify: boolean = false;
@@ -733,7 +735,7 @@ export class AppData {
       this.props.appearance = systemThemeDark ? 'dark' : 'light';
       this.save(true);
     } else {
-      this.props = props;
+      this.props = { ...this.props, ...props };
     }
 
     RPC.applyImplementation({
@@ -844,14 +846,36 @@ export class AppData {
     if (this.state.setState != null)
       this.state.setState(++this.state.count);
   }
+  static cookieSecure(): string {
+    return typeof location != 'undefined' && location.protocol == 'https:' ? '; Secure' : '';
+  }
   static setCookie() {
     try {
-      const secure = typeof location != 'undefined' && location.protocol == 'https:' ? '; Secure' : '';
-      if (this.props.account != null && this.props.account.length > 0)
+      const secure = AppData.cookieSecure();
+      if (this.props.account != null && this.props.account.length > 0 && !this.props.disableCookies)
         document.cookie = `tga=${encodeURIComponent(this.props.account)}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
       else
         document.cookie = `tga=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
     } catch { }
+  }
+  static setCookiesDisabled(disabled: boolean): void {
+    if (this.props.disableCookies == disabled)
+      return;
+    this.props.disableCookies = disabled;
+    this.save();
+    if (disabled) {
+      try {
+        const secure = AppData.cookieSecure();
+        document.cookie.split(';').forEach((entry) => {
+          const name = entry.substring(0, entry.indexOf('=')).trim();
+          if (name.length > 0)
+            document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+        });
+      } catch { }
+    } else {
+      this.setCookie();
+      void import('./exchange').then((m) => m.Exchange.restoreCookie()).catch(() => { });
+    }
   }
   static getWalletMnemonic(): string[] | null | undefined {
     return this.isWalletReady() ? this.wallet?.mnemonic : null;

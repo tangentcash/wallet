@@ -9,7 +9,7 @@ import WalletHead from '../../components/wallet-head';
 import { mdiAlertCircleOutline, mdiArrowRight, mdiCheck, mdiCheckDecagram, mdiClockOutline, mdiCloudUpload, mdiCog, mdiContentCopy, mdiContactlessPayment, mdiHistory, mdiLockOutline, mdiOpenInNew, mdiProgressDownload, mdiSwapVertical } from '@mdi/js';
 import { Button, Dialog, Select, TextField } from '@radix-ui/themes';
 import { AlertBox, AlertType } from '../../components/alert';
-import { Booking, BridgeQuote, SwapPreview, SwapLeg, SendQuota, Exchange } from '../../core/exchange';
+import { Booking, BridgeQuote, SwapPreview, SwapLeg, SendQuota, Exchange, ExchangeField } from '../../core/exchange';
 import { AppStorage, BigStorage } from '../../core/storage';
 import { useEffectAsync } from '../../core/react';
 import { AppData, usePageTitle, useSsrPageMeta, type SsrPage } from "../../core/app";
@@ -504,7 +504,6 @@ function SwapHistory() {
     }
   </div>;
 }
-const SWAP_SELECTION = '__swap_selection__';
 export function BookingUI(props: { onRouter?: () => any }) {
   const navigate = useNavigate();
   const equity = useEquity();
@@ -530,7 +529,7 @@ export function BookingUI(props: { onRouter?: () => any }) {
   const [payAsset, setPayAsset] = useState<AssetId | null>(prefill.pay);
   const [receiveAsset, setReceiveAsset] = useState<AssetId | null>(prefill.recv);
   useEffect(() => {
-    const saved = AppStorage.get(SWAP_SELECTION) as { pay?: string, recv?: string } | null;
+    const saved = AppStorage.get(ExchangeField.SwapSelection) as { pay?: string, recv?: string } | null;
     if (saved == null)
       return;
 
@@ -556,7 +555,7 @@ export function BookingUI(props: { onRouter?: () => any }) {
   }, []);
   useEffect(() => {
     if (payAsset != null && receiveAsset != null)
-      AppStorage.set(SWAP_SELECTION, { pay: payAsset.id, recv: receiveAsset.id });
+      AppStorage.set(ExchangeField.SwapSelection, { pay: payAsset.id, recv: receiveAsset.id });
   }, [payAsset, receiveAsset]);
   const [amountIn, setAmountIn] = useState<string>(prefill.amount);
   const [slippage, setSlippage] = useState(prefill.slippage);
