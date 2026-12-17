@@ -1,5 +1,5 @@
 import { Badge, Box, Button, Card, Dialog, Flex, SegmentedControl, Text, TextField, Tooltip } from "@radix-ui/themes";
-import { AssetId, ByteUtil, LiquidityPool } from "tangentsdk/algorithm";
+import { AssetId, ByteUtil, Chain, LiquidityPool } from "tangentsdk/algorithm";
 import { TextUtil } from "tangentsdk/text";
 import { UiUtil } from "tangentsdk/ui";
 import { Assetlist } from "tangentsdk/assetlist";
@@ -18,7 +18,7 @@ import { pathOfMaker } from "../../pages/exchange/orderbook";
 import { useEffectAsync, useDebouncedEventTick } from "../../core/react";
 import * as Collapsible from "@radix-ui/react-collapsible";
 import BigNumber from "bignumber.js";
-import { toFancyMoney } from "../../core/utils";
+import { toFancyMoney, assetHandleToString } from "../../core/utils";
 
 const DLP_DEFAULT_FEE_RATE_MAYBE = 0.0005;
 const DLP_FULL_WITHDRAW_EPSILON = new BigNumber('0.000001');
@@ -257,7 +257,7 @@ export function PoolView(props: { item: Pool, open?: boolean, flash?: boolean, r
           !props.flash && props.readOnly && item.active &&
           <Flex justify="center" mt="3">
             <Button variant="soft" onClick={() => {
-              const orderbook = Exchange.toOrderbookQuery(item.primaryAsset, item.secondaryAsset);
+              const orderbook = Exchange.toOrderbookSlug(item.primaryAsset, item.secondaryAsset);
               const path = pathOfMaker(orderbook);
               AppStorage.set(path, {
                 ...(AppStorage.get(path) || defaultMakerState),
@@ -266,7 +266,7 @@ export function PoolView(props: { item: Pool, open?: boolean, flash?: boolean, r
                 feeRate: ByteUtil.bigNumberToString(item.feeRate.multipliedBy(100)) + '%',
                 pool: true
               });
-              navigate(`/market/${orderbook}?tab=pool`);
+              navigate(`/market/${assetHandleToString(item.primaryAsset)}/${assetHandleToString(item.secondaryAsset)}?tab=pool`);
             }}>
               Add liquidity using this LP
               <Icon path={mdiArrowRight} size={0.75}></Icon>
@@ -517,7 +517,7 @@ export function DelegatedPoolView(props: { item: DelegatedPool, assets: Balance[
             <div className="dl-row"><span className="dl-k">Primary asset</span><span className="dl-v">{ Assetlist.toName(item.primaryAsset) }</span></div>
             <div className="dl-row"><span className="dl-k">Secondary asset</span><span className="dl-v">{ Assetlist.toName(item.secondaryAsset) }</span></div>
             <div className="dl-row"><span className="dl-k">Your share</span><span className="dl-v">{ (item.share || new BigNumber(0)).multipliedBy(100).toFixed(2) }%</span></div>
-            <div className="dl-row"><span className="dl-k">TAN revenue</span><span className="dl-v">{ toFancyMoney(new AssetId(), item.rewardValue) }</span></div>
+            <div className="dl-row"><span className="dl-k">{Chain.policy.TOKEN_NAME} revenue</span><span className="dl-v">{ toFancyMoney(new AssetId(), item.rewardValue) }</span></div>
           </div>
           <div className="dl dl-rule">
             <div className="dl-row"><span className="dl-k">Revenue and IL</span><span className="dl-v">{ toFancyMoney(Exchange.equityAsset, state.absoluteRevenue, true) }</span></div>

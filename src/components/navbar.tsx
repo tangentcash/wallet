@@ -13,9 +13,9 @@ type Route = {
 };
 
 const inclusions: Route[] = [
-  { name: 'Home', home: '/', tip: 'Trade & Analyze', icon: mdiRulerSquareCompass, sections: ['', 'markets', 'market', 'swaps', 'swap'] },
-  { name: 'Wallet', home: '/account', tip: 'Account & Blockchain', icon: mdiSquareRoundedBadgeOutline, sections: ['account', 'vault', 'explorer', 'interaction', 'block', 'transaction', 'program'] },
-  { name: 'More', home: '/configure', tip: 'Info & Settings', icon: mdiDotsCircle, sections: ['configure', 'terms-of-use', 'privacy-policy'] }
+  { name: 'Home', home: '/', tip: 'Trade & Analyze', icon: mdiRulerSquareCompass, sections: ['', 'markets', 'market', 'swap'] },
+  { name: 'Wallet', home: '/account', tip: 'Account & Blockchain', icon: mdiSquareRoundedBadgeOutline, sections: ['account', 'vault', 'explorer', 'approve', 'block', 'transaction', 'program', 'token'] },
+  { name: 'More', home: '/settings', tip: 'Info & Settings', icon: mdiDotsCircle, sections: ['settings', 'terms-of-use', 'privacy-policy'] }
 ];
 
 export function Navbar() {

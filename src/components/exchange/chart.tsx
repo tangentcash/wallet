@@ -14,6 +14,7 @@ import BigNumber from "bignumber.js";
 import Icon from "../icon";
 import Clock from "./clock";
 import { toFancyMoney, toFancyValue } from "../../core/utils";
+import { Chain } from "tangentsdk/algorithm";
 
 export enum PriceScope {
   Bid,
@@ -275,7 +276,7 @@ export function ChartTitle({
       <div style={{ minWidth: 0 }}>
         <Tooltip content={whitelisted === true ? 'Well-known trading pair — current price is possibly within reasonable market ranges' : (whitelisted === false ? 'One or both of assets in trading pair are unknown and are possibly malicious — current price is likely not representative of actual market conditions' : 'Loading...')}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-            <span style={{ fontWeight: 750, fontSize: 18, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ pair?.secondaryAsset != null && pair.secondaryAsset.chain != 'TAN' && pair.primaryAsset?.chain == 'TAN' ? 'Inv. ' + Assetlist.toName(pair.secondaryAsset) : (pair?.primaryAsset ? Assetlist.toName(pair.primaryAsset) : '?') + (pair != null && pair.secondaryBase == null && pair.secondaryAsset ? ' in ' + (pair.secondaryAsset.token || pair.secondaryAsset.chain) : '') }</span>
+            <span style={{ fontWeight: 750, fontSize: 18, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ pair?.secondaryAsset != null && pair.secondaryAsset.chain != Chain.policy.TOKEN_NAME && pair.primaryAsset?.chain == Chain.policy.TOKEN_NAME ? 'Inv. ' + Assetlist.toName(pair.secondaryAsset) : (pair?.primaryAsset ? Assetlist.toName(pair.primaryAsset) : '?') + (pair != null && pair.secondaryBase == null && pair.secondaryAsset ? ' in ' + (pair.secondaryAsset.token || pair.secondaryAsset.chain) : '') }</span>
             { whitelisted === true && <Icon className="verified" path={mdiCheckDecagram} size={0.8}></Icon> }
             { whitelisted === false && <Icon path={mdiAlert} color="var(--warn)" size={0.8} style={{ flex: 'none' }}></Icon> }
             { whitelisted == null && <Icon path={mdiTimelapse} color="var(--text-3)" size={0.8} style={{ flex: 'none' }}></Icon> }
@@ -504,12 +505,12 @@ export function ChartWidget({
     let price = target.close, quantity = new BigNumber(0);
     for (let i = 0; i < tradeEvents.length; i++) {
       const data = tradeEvents[i].detail || null;
-      const merge = reversed ? (data?.primaryAsset?.id == pair?.secondaryAsset.id && data?.secondaryAsset?.id == pair?.primaryAsset.id) : (data?.primaryAsset?.id == pair?.primaryAsset.id && data?.secondaryAsset?.id == pair?.secondaryAsset.id);
-      const nextAccount = data?.account || null;
-      const rawSide = data?.side ?? OrderSide.Buy;
-      const nextSide = reversed && (rawSide == OrderSide.Buy || rawSide == OrderSide.Sell) ? (rawSide == OrderSide.Buy ? OrderSide.Sell : OrderSide.Buy) : rawSide;
-      let nextPrice = merge && data?.price ? new BigNumber(data?.price || 0) : null;
-      let nextQuantity = merge ? new BigNumber(data?.quantity || 0) : new BigNumber(0);
+      const merge = reversed ? (data?.p == pair?.secondaryAsset.id && data?.s == pair?.primaryAsset.id) : (data?.p == pair?.primaryAsset.id && data?.s == pair?.secondaryAsset.id);
+      const nextAccount = data?.a || null;
+      const rawSide = data?.d ?? OrderSide.Buy;
+      const nextSide = reversed && (rawSide == OrderSide.Buy || rawSide == OrderSide.Sell) ? (rawSide == OrderSide.Buy ? OrderSide.Sell : rawSide) : rawSide;
+      let nextPrice = merge && data?.r ? new BigNumber(data.r) : null;
+      let nextQuantity = merge ? new BigNumber(data?.q || 0) : new BigNumber(0);
       if (reversed && nextPrice != null && nextPrice.gt(0)) {
         nextQuantity = nextPrice.multipliedBy(nextQuantity);
         nextPrice = new BigNumber(1).dividedBy(nextPrice);

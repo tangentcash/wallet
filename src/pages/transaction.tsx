@@ -5,7 +5,7 @@ import { Box, Button, IconButton } from "@radix-ui/themes";
 import { EventResolver, RPC, type SummaryState } from "tangentsdk/rpc";
 import { UiUtil } from "tangentsdk/ui";
 import { ByteUtil, Chain, Hashing } from "tangentsdk/algorithm";
-import { AppData, useSsrPageMeta, type SsrPage } from "../core/app";
+import { AppData, usePageTitle, useSsrPageMeta, type SsrPage } from "../core/app";
 import { tipNumber } from "../core/utils";
 import { mdiAlertCircleOutline, mdiArrowLeftBoldCircleOutline } from "@mdi/js";
 import { TransactionView, isPreattestationRecord, toTransactionLabel } from "../components/transaction";
@@ -35,10 +35,8 @@ export default function TransactionPage() {
   const [targets, setTargets] = useState<TransactionTarget[] | null>((AppData.ssr?.targets as TransactionTarget[] | undefined) ?? null);
   const [timeoutId, setTimeoutId] = useState<number | null>(null);
   const [loading, setLoading] = useState<boolean>(AppData.ssr?.targets == null);
-  useEffect(() => {
-    const target = targets != null && targets.length > 0 ? targets[0] : null;
-    AppData.setTitle((target != null ? toTransactionLabel(target.transaction, UiUtil.toTransactionType(target.transaction.type ?? '')) : 'Transaction') + (params.id != null ? ' ' + UiUtil.toAddress(params.id, 12) : ''));
-  }, [targets, params.id]);
+  const target = targets != null && targets.length > 0 ? targets[0] : null;
+  usePageTitle((target != null ? toTransactionLabel(target.transaction, UiUtil.toTransactionType(target.transaction.type ?? '')) : 'Transaction') + (params.id != null ? ' ' + UiUtil.toAddress(params.id, 12) : ''));
   const fetchTransaction = useCallback(async () => {
     try {
       if (!params.id)
@@ -216,12 +214,13 @@ export const ssr: SsrPage = {
       return useSsrPageMeta({ title: 'Transaction Not Found', description: 'The requested transaction does not exist on the Tangent blockchain.', robots: 'noindex,nofollow', notFound: true, canonical: null });
 
     const hash = typeof tx.hash == 'string' ? tx.hash : params.id ?? '';
-    const label = UiUtil.toTransactionType(tx.type ?? '') ?? 'Transaction';
+    const label = toTransactionLabel(tx, UiUtil.toTransactionType(tx.type ?? ''));
     const short = UiUtil.toAddress(hash, 12);
     return useSsrPageMeta({
       title: label + ' ' + short,
       description: `${label} ${short} on the Tangent blockchain: check status, inputs, outputs, fees and receipt events on Tangent.`,
       canonical: '/transaction/' + hash,
+      robots: 'noindex',
       image: null
     });
   }

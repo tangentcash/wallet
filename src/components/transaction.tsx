@@ -1,5 +1,5 @@
 import { Badge, Box, Button, Flex, Tooltip } from "@radix-ui/themes";
-import { AssetId } from 'tangentsdk/algorithm';
+import { AssetId, Chain } from 'tangentsdk/algorithm';
 import { NativeBuilder } from '../core/program';
 import { UiUtil } from 'tangentsdk/ui';
 import { SummaryState, EventType } from 'tangentsdk/rpc';
@@ -827,7 +827,7 @@ function TransactionDetails(props: { transaction: any, receipt?: any, state?: Su
             </>
           }
           <div className="dl-row"><span className="dl-k">Nonce</span><span className="dl-v mono">0x{ transaction.nonce?.toString(16) }</span></div>
-          <div className="dl-row"><span className="dl-k">Gas price</span><span className="dl-v num">{ transaction.gas_price != null ? UiUtil.toMoney(AssetId.fromHandle(transaction.asset?.chain), transaction.gas_price) : '0.0 TAN' }</span></div>
+          <div className="dl-row"><span className="dl-k">Gas price</span><span className="dl-v num">{ transaction.gas_price != null ? UiUtil.toMoney(AssetId.fromHandle(transaction.asset?.chain), transaction.gas_price) : ('0.0 ' + Chain.policy.TOKEN_NAME) }</span></div>
           <div className="dl-row"><span className="dl-k">Gas limit</span><span className="dl-v num">{ gasLimit != null ? UiUtil.toGas(gasUse ? BigNumber.max(gasUse, gasLimit) : gasUse) : '—' }</span></div>
           <div className="dl-row">
             <span className="dl-k">Gas use</span>
@@ -839,7 +839,7 @@ function TransactionDetails(props: { transaction: any, receipt?: any, state?: Su
           }
           <div className="dl-row">
             <span className="dl-k">Fee</span>
-            <span className="dl-v num">{ gasUse != null && transaction.gas_price != null ? UiUtil.toMoney(AssetId.fromHandle(transaction.asset?.chain), gasUse.multipliedBy(transaction.gas_price)) : '0.0 TAN' }</span>
+            <span className="dl-v num">{ gasUse != null && transaction.gas_price != null ? UiUtil.toMoney(AssetId.fromHandle(transaction.asset?.chain), gasUse.multipliedBy(transaction.gas_price)) : ('0.0 ' + Chain.policy.TOKEN_NAME) }</span>
           </div>
           {
             transaction.memo != null && transaction.memo !== '' &&
@@ -870,7 +870,7 @@ function TransactionDetails(props: { transaction: any, receipt?: any, state?: Su
                 }
 
                 const blob = NativeBuilder.anticast(new AssetId(), broadcastHash, type == 'broadcast' ? undefined : transaction.hash);
-                navigate('/interaction?transaction=' + encodeURIComponent(blob) + '&back=' + encodeURIComponent(location.pathname + location.search));
+                navigate('/approve?transaction=' + encodeURIComponent(blob) + '&back=' + encodeURIComponent(location.pathname + location.search));
               } catch (exception) {
                 AlertBox.open(AlertType.Error, (exception as Error).message);
               }

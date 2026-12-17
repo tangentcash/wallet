@@ -2,7 +2,7 @@ import { mdiChevronDown, mdiChevronRight, mdiDeleteOutline, mdiDownload, mdiInfo
 import { AlertDialog, Box, Button, DropdownMenu, Flex, Switch, TextField, Tooltip } from "@radix-ui/themes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertBox, AlertType } from "../components/alert";
-import { AppData, AppPermission, ConnectionState, useSsrPageMeta, type SsrPage } from "../core/app";
+import { AppData, AppPermission, ConnectionState, usePageTitle, useSsrPageMeta, type SsrPage } from "../core/app";
 import { ByteUtil, Signing } from "tangentsdk/algorithm";
 import { RPC } from "tangentsdk/rpc";
 import { UiUtil } from "tangentsdk/ui";
@@ -13,7 +13,7 @@ import License from "../components/license";
 import WalletHead from "../components/wallet-head";
 import AddressAvatar from "../components/avatar";
 
-export default function ConfigurePage() {
+export default function SettingsPage() {
   const address = AppData.getWalletAddress();
   const navigate = useNavigate();
   const [counter, setCounter] = useState(0);
@@ -24,9 +24,7 @@ export default function ConfigurePage() {
   const [secretExport, setSecretExport] = useState<'wallet' | 'mnemonic' | 'secretkey' | null>(null);
   const shownSecretExport = useRef(secretExport);
   if (secretExport != null) shownSecretExport.current = secretExport;
-  useEffect(() => {
-    AppData.setTitle('App settings');
-  }, []);
+  usePageTitle('App Settings');
   const networkInfo = useMemo<ConnectionState>(() => {
     return AppData.server || {
       traffic: 0,
@@ -90,7 +88,7 @@ export default function ConfigurePage() {
   }, [loadingProps]);
   const exportWallet = useCallback(async (type: 'wallet' | 'mnemonic' | 'secretkey' | 'publickey' | 'address') => {
     if (!AppData.isWalletReady() && type != 'address') {
-      navigate(`/interaction?to=${encodeURIComponent('/configure')}`);
+      navigate(`/approve?to=${encodeURIComponent('/settings')}`);
       return;
     }
     switch (type) {
@@ -231,11 +229,11 @@ export default function ConfigurePage() {
                   )
                 }
                 <DropdownMenu.Separator></DropdownMenu.Separator>
-                <DropdownMenu.Item onClick={() => navigate(`/interaction?add=1&to=${encodeURIComponent('/configure')}`)}>Add wallet</DropdownMenu.Item>
+                <DropdownMenu.Item onClick={() => navigate(`/approve?add=1&to=${encodeURIComponent('/settings')}`)}>Add wallet</DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Root>
           ) : (
-            <button className="srow" onClick={() => navigate(`/interaction${AppData.isWalletExists() ? '?to=' + encodeURIComponent('/configure') : ''}`)}>
+            <button className="srow" onClick={() => navigate(`/approve${AppData.isWalletExists() ? '?to=' + encodeURIComponent('/settings') : ''}`)}>
               <span className="ic"><Icon path={mdiPlus} size={0.95}></Icon></span>
               <span className="t"><b>{ AppData.isWalletExists() ? 'Add another wallet' : 'Add a wallet' }</b><span>{ AppData.isWalletExists() ? 'Unlock to switch or add wallets' : 'Create or import to get started' }</span></span>
               <span className="go"><Icon path={mdiChevronRight} size={0.8}></Icon></span>
@@ -409,6 +407,6 @@ export default function ConfigurePage() {
 
 export const ssr: SsrPage = {
   meta() {
-    return useSsrPageMeta({ title: 'App Settings', description: 'Tangent application settings.', robots: 'noindex,nofollow' });
+    return useSsrPageMeta({ title: 'App Settings', description: 'Tangent application settings.', robots: 'noindex,nofollow', canonical: null });
   }
 };

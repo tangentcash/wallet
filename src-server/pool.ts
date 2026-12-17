@@ -99,8 +99,8 @@ export class RenderPool {
             console.log('[ssr] worker %d ready', worker.id);
           wait();
         });
-        worker.worker.once('error', (error) => {
-          console.error('[ssr] worker %d error during init: %s', worker.id, String(error?.message || error));
+        worker.worker.once('error', (error: unknown) => {
+          console.error('[ssr] worker %d error during init: %s', worker.id, String(error instanceof Error ? error.message : error));
           wait();
         });
       }

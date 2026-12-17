@@ -142,7 +142,7 @@ export function WalletHead(props: { address?: string | null, self: boolean, sear
                 if (AppData.isWalletReady()) {
                   AppData.clearWallet();
                 } else {
-                  navigate(`/interaction?to=${encodeURIComponent(location.pathname + location.search)}`);
+                  navigate(`/approve?to=${encodeURIComponent(location.pathname + location.search)}`);
                 }
               }} className="sheet-action">
                 <span className="sa-ico"><Icon path={AppData.isWalletReady() ? mdiLock : mdiLockOpen} size={0.78}></Icon></span>
@@ -177,7 +177,7 @@ export function WalletHead(props: { address?: string | null, self: boolean, sear
           }
           {
             !props.self && address != null && address.length > 0 &&
-            <button onClick={() => { setOpen(false); navigate(`/interaction?import=${encodeURIComponent(address)}&add=1`); }} className="sheet-action">
+            <button onClick={() => { setOpen(false); navigate(`/approve?import=${encodeURIComponent(address)}&add=1`); }} className="sheet-action">
               <span className="sa-ico"><Icon path={mdiImport} size={0.78}></Icon></span>
               <span style={{ fontWeight: 650, fontSize: 14 }}>Import or watch account</span>
             </button>

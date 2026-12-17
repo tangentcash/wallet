@@ -1,11 +1,8 @@
 import { Box, Heading, Separator, Table, Text } from "@radix-ui/themes";
-import { useEffect } from "react";
-import { AppData, useSsrPageMeta, type SsrPage } from "../core/app";
+import { usePageTitle, useSsrPageMeta, type SsrPage } from "../core/app";
 
 export default function PrivacyPolicyPage() {
-  useEffect(() => {
-    AppData.setTitle('Privacy policy');
-  }, []);
+  usePageTitle('Privacy Policy');
   return (
     <Box>
       <div className="card">

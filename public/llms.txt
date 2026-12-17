@@ -6,7 +6,7 @@ Tangent (tangent.cash) is a decentralized exchange (DEX), non-custodial wallet, 
 
 ## Application
 
-- [Swaps](https://tangent.cash/swaps): instant cross-chain cryptocurrency swaps routed over on-chain liquidity
+- [Swap](https://tangent.cash/markets?view=router): instant cross-chain cryptocurrency swaps routed over on-chain liquidity
 - [Markets](https://tangent.cash/markets): all trading pairs with live prices, volume and liquidity
 - [Explorer](https://tangent.cash/explorer): blockchain overview — latest blocks and transactions
 - [Terms of Use](https://tangent.cash/terms-of-use)
@@ -18,6 +18,7 @@ Tangent (tangent.cash) is a decentralized exchange (DEX), non-custodial wallet, 
 - Transactions: https://tangent.cash/transaction/{hash}
 - Addresses: https://tangent.cash/account/{address}
 - Programs: https://tangent.cash/program/{hashcode}
+- Tokens: https://tangent.cash/token/{handle} (handle is CHAIN for coins, e.g. TAN, SOL, or CHAIN:TOKEN:CONTRACT_ADDRESS for tokens)
 - Orderbooks: https://tangent.cash/market/{orderbook-query} (see Markets for pair links)
 
 ## Markdown rendering

@@ -193,7 +193,7 @@ export default function Vault(props: { blockchains: any[], assets: any[], blockc
 
     try {
       const transaction = NativeBuilder.route(new AssetId(blockchain.id), bridge.instance.bridge_hash);
-      navigate(`/interaction?transaction=${encodeURIComponent(transaction)}&back=/`);
+      navigate(`/approve?transaction=${encodeURIComponent(transaction)}&back=/`);
     } catch (exception) {
       AlertBox.open(AlertType.Error, (exception as Error).message);
     }
@@ -482,7 +482,7 @@ export default function Vault(props: { blockchains: any[], assets: any[], blockc
             blockchain.ext && !loading &&
             <Flex justify="center" mt="4" px="2">
               <Text align="center" size="1" className="dim">
-                <Text style={{ color: 'var(--accent-11)' }}>{blockchain.ext.transactionTime}-{blockchain.ext.transactionTime + 5} min</Text> to get, never send to CEXes
+                <Text style={{ color: 'var(--accent-11)' }}>{blockchain.ext.transactionTime}-{blockchain.ext.transactionTime + 5} min</Text> to confirm
                 { blockchain.ext.blocking && <Text>, <Text color="yellow">very slow sending</Text></Text> }
                 { blockchain.routing_policy == 'memo' && <Text>, <Text color="red">requires memo/dt to get</Text></Text> }
               </Text>

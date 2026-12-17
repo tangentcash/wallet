@@ -12,8 +12,8 @@ import { AlertBox, AlertType } from '../../components/alert';
 import { Booking, BridgeQuote, SwapPreview, SwapLeg, SendQuota, Exchange } from '../../core/exchange';
 import { AppStorage, BigStorage } from '../../core/storage';
 import { useEffectAsync } from '../../core/react';
-import { AppData, useSsrPageMeta, type SsrPage } from "../../core/app";
-import { toFancyMoney, toChainAssetSymbol } from '../../core/utils';
+import { AppData, usePageTitle, useSsrPageMeta, type SsrPage } from "../../core/app";
+import { toFancyMoney, toChainAssetSymbol, assetHandleParam, parseAssetRef } from '../../core/utils';
 import { addressToMemo, type WcAsset, type WcContext } from '../../components/wc/types';
 import type WcAdapterComponent from '../../components/wc/adapter';
 import { AssetImage } from '../../components/asset-image';
@@ -509,25 +509,23 @@ export function BookingUI(props: { onRouter?: () => any }) {
   const navigate = useNavigate();
   const equity = useEquity();
   const [contract, setContract] = useState<{ account: string } | null>(Exchange.amsContract());
-  const [search] = useSearchParams();
+  const [search, setSearch] = useSearchParams();
   const referral = useMemo(() => {
     const ref = search.get('ref');
     return ref != null && ref.trim().length > 0 ? ref.trim().substring(0, 128) : null;
   }, []);
-  const prefill = useMemo((): { pay: AssetId | null, recv: AssetId | null, amount: string } => {
-    const asset = (key: string): AssetId | null => {
-      const value = search.get(key);
-      if (value == null || value.length == 0)
-        return null;
-      try {
-        const parts = value.split(':');
-        return AssetId.fromHandle(parts[0], parts[1]);
-      } catch {
-        return null;
-      }
-    };
+  const prefill = useMemo((): { pay: AssetId | null, recv: AssetId | null, amount: string, slippage: string, address: string } => {
     const amount = search.get('amount');
-    return { pay: asset('pay'), recv: asset('recv'), amount: amount != null && /^[0-9]*\.?[0-9]+$/.test(amount) ? amount : '' };
+    const slippageFraction = search.get('slippage');
+    const fraction = slippageFraction != null && /^\d*\.?\d+$/.test(slippageFraction) ? new BigNumber(slippageFraction) : null;
+    const address = search.get('address');
+    return {
+      pay: parseAssetRef(search.get('in')),
+      recv: parseAssetRef(search.get('out')),
+      amount: amount != null && /^[0-9]*\.?[0-9]+$/.test(amount) ? amount : '',
+      slippage: fraction != null && fraction.gte(0) && fraction.lte(1) ? fraction.multipliedBy(100).toFixed(2) : '0.50',
+      address: address != null && address.trim().length > 0 ? address.trim().substring(0, 128) : ''
+    };
   }, []);
   const [payAsset, setPayAsset] = useState<AssetId | null>(prefill.pay);
   const [receiveAsset, setReceiveAsset] = useState<AssetId | null>(prefill.recv);
@@ -560,13 +558,28 @@ export function BookingUI(props: { onRouter?: () => any }) {
     if (payAsset != null && receiveAsset != null)
       AppStorage.set(SWAP_SELECTION, { pay: payAsset.id, recv: receiveAsset.id });
   }, [payAsset, receiveAsset]);
-  useEffect(() => {
-    AppData.setTitle(payAsset != null && receiveAsset != null ? `Swap ${symbolOf(payAsset.id)} → ${symbolOf(receiveAsset.id)}` : 'Atomic swap');
-  }, [payAsset, receiveAsset]);
   const [amountIn, setAmountIn] = useState<string>(prefill.amount);
-  const [slippage, setSlippage] = useState('0.50');
+  const [slippage, setSlippage] = useState(prefill.slippage);
   const slippageOk = useMemo(() => /^\d*\.?\d+$/.test(slippage) && new BigNumber(slippage).gte(0) && new BigNumber(slippage).lte(50), [slippage]);
-  const [routing, setRouting] = useState('');
+  const [routing, setRouting] = useState(prefill.address);
+  useEffect(() => {
+    setSearch((prev) => {
+      const next = new URLSearchParams(prev);
+      const put = (key: string, value: string | null) => {
+        if (value == null || value.length == 0)
+          next.delete(key);
+        else
+          next.set(key, value);
+      };
+      put('in', assetHandleParam(payAsset));
+      put('out', assetHandleParam(receiveAsset));
+      const amount = new BigNumber(amountIn || '0');
+      put('amount', amount.isFinite() && amount.gt(0) ? amount.toFixed() : null);
+      put('slippage', slippageOk && new BigNumber(slippage || '0').gt(0) ? new BigNumber(slippage).dividedBy(100).toFixed() : null);
+      put('address', routing.trim().length > 0 ? routing.trim() : null);
+      return next;
+    }, { replace: true });
+  }, [payAsset, receiveAsset, amountIn, slippage, slippageOk, routing, setSearch]);
   const [quote, setQuote] = useState<{ legs: SwapLeg[], feeLegs: SwapLeg[], received: string | null, capped: boolean, error: string | null } | null>(null);
   const [bridge, setBridge] = useState<Bridge | null>(null);
   const [quoting, setQuoting] = useState(false);
@@ -707,7 +720,7 @@ export function BookingUI(props: { onRouter?: () => any }) {
       {
         props.onRouter != null ?
         <button className="settled-toggle" style={{ color: 'var(--info)', background: 'none' }} onClick={props.onRouter}>Simple swap<Icon path={mdiArrowRight} size={0.7}></Icon></button> :
-        <Link to="/markets?view=market-router" className="settled-toggle" style={{ textDecoration: 'none', color: 'var(--info)' }}>Simple swap<Icon path={mdiArrowRight} size={0.7}></Icon></Link>
+        <Link to="/markets?view=router" className="settled-toggle" style={{ textDecoration: 'none', color: 'var(--info)' }}>Simple swap<Icon path={mdiArrowRight} size={0.7}></Icon></Link>
       }
     </div>
     <div className="swap-box">
@@ -913,7 +926,7 @@ function DepositCard({ booking, contract, status }: { booking: Booking, contract
   const variantLabels = variants.map((value) => `${Assetlist.toName(AssetId.fromHandle(variantChain), true)} payment · ${toAddressVariant(variantChain, value)}`);
   const payUri = (value: string): string => {
     const network = variantChain.toUpperCase();
-    if (fb || network == 'TAN') return value;
+    if (fb || network == Chain.policy.TOKEN_NAME) return value;
     if (network == 'BTC') return `bitcoin:${value}?amount=${booking.amount}`;
     if (network == 'LTC') return `litecoin:${value}?amount=${booking.amount}`;
     return value;
@@ -939,7 +952,7 @@ function DepositCard({ booking, contract, status }: { booking: Booking, contract
               <Select.Item value="contract">{contractLabel}</Select.Item>
             </Select.Group>
           </Select.Content>
-        </Select.Root> : fb ? <>on-chain TAN payment</> : destination.mode == 'address' ? <>pay exactly once</> : <>pay from your {destination.chain} wallet</>}</div>
+        </Select.Root> : fb ? <>on-chain {Chain.policy.TOKEN_NAME} payment</> : destination.mode == 'address' ? <>pay exactly once</> : <>pay from your {destination.chain} wallet</>}</div>
         {amountLine}
         {payField(fb ? 'Swap contract address' : destination.mode == 'address' ? 'Payment address' : 'Pay to address', currentTo, 'address', (fb || destination.mode != 'wc') && !finalizing)}
         {!fb && destination.mode == 'manual' ? payField('Memo · required', destination.memo, 'memo', true) : null}
@@ -1460,7 +1473,7 @@ function AmsHeader() {
     }
   }} />;
 }
-export default function SwapsPage() {
+export default function SwapPage() {
   const params = useParams();
   const equity = useEquity();
   const target = useMemo((): { asset: string, amount: string, id: string | null } | null => {
@@ -1639,11 +1652,11 @@ export default function SwapsPage() {
         return;
 
       const data: any = (event as CustomEvent).detail;
-      if (data == null || data.asset == null || (String(data.asset) == asset && new BigNumber(String(data.amount ?? '0')).eq(amount)))
+      if (data == null || data.a == null || (String(data.a) == asset && new BigNumber(String(data.m ?? '0')).eq(amount)))
         refresh().catch((exception: any) => setError(exception?.message != null ? String(exception.message) : 'relay unreachable'));
     };
     const onChain = (event: Event) => {
-      const tip = Number((event as CustomEvent).detail?.tip);
+      const tip = Number((event as CustomEvent).detail?.t);
       if (Number.isFinite(tip))
         setTipBlock(tip);
     };
@@ -1663,25 +1676,9 @@ export default function SwapsPage() {
     const timer = setTimeout(() => setStale(true), 90_000);
     return () => clearTimeout(timer);
   }, [loading]);
-  useEffect(() => {
-    if (params.booking == null || params.booking.length < 1)
-      return;
+  usePageTitle(target == null ? 'Malformed swap link' : booking != null ? `Swap ${symbolOf(assetIdOf(booking.asset))} → ${outSymbol}` : loading ? 'Swap Quote' : stale ? 'Booking not found' : 'Awaiting booking confirmation');
 
-    if (target == null)
-      AppData.setTitle('Malformed swap link');
-    else if (booking != null)
-      AppData.setTitle(`Swap ${symbolOf(assetIdOf(booking.asset))} → ${outSymbol}`);
-    else if (loading)
-      AppData.setTitle('Swap quote');
-    else if (stale)
-      AppData.setTitle('Booking not found');
-    else
-      AppData.setTitle('Awaiting booking confirmation');
-  }, [params.booking, target, booking, loading, stale, outSymbol]);
-
-  if (params.booking == null || params.booking.length < 1) {
-    return <div className="ams-app"><AmsHeader /><BookingUI /></div>;
-  } else if (target == null) {
+  if (target == null) {
     return <div className="ams-app"><AmsHeader />
       <div className="ams-empty fx-in">
         <div className="ams-empty-title">Malformed swap link</div>
@@ -1822,7 +1819,7 @@ export default function SwapsPage() {
           Load control keys
         </label>}
       <a className="ams-support" href="https://discord.gg/tangentcash" target="_blank" rel="noreferrer"><img src="/social/discord.svg" width={13} height={13} />Community &amp; Support</a>
-      <Link className="ams-back" to="/swaps">History &amp; Booking</Link>
+      <Link className="ams-back" to="/markets?view=router">New swap</Link>
     </div>
   </div></div>;
 }
@@ -1854,20 +1851,15 @@ export const ssr: SsrPage = {
       Exchange.quiet = false;
       return { booking: booking ?? null, exchange: Exchange.snapshot() };
     }
-    const history = await Exchange.swapsHistory(0, undefined, ['finalized']).catch(() => null);
-    Exchange.quiet = false;
-    if (!Array.isArray(history) || history.length == 0)
-      return null;
-    return { history, exchange: Exchange.snapshot() };
-  },
-  meta(params) {
-    if (params.booking != null && params.booking.length > 0)
-      return useSsrPageMeta({ title: 'Swap Quote', description: 'A cross-chain swap quote on the Tangent decentralized exchange.', canonical: '/swaps', robots: 'noindex,nofollow' });
 
-    return useSsrPageMeta({
-      title: 'Swap Cryptocurrencies Instantly',
-      description: 'Swap cryptocurrencies across chains in one click on the Tangent decentralized exchange. Non-custodial, no registration, no KYC, best route from on-chain liquidity.',
-      canonical: '/swaps'
-    });
+    Exchange.quiet = false;
+    return { booking: null, exchange: Exchange.snapshot() };
+  },
+  meta(_params, data) {
+    const rawBooking = (data as { booking?: { asset?: string, outAsset?: string | null } } | null)?.booking;
+    const title = rawBooking != null && typeof rawBooking.asset == 'string' && rawBooking.asset.length > 0
+      ? `Swap ${symbolOf(assetIdOf(rawBooking.asset))} → ${rawBooking.outAsset != null && typeof rawBooking.outAsset == 'string' ? symbolOf(assetIdOf(rawBooking.outAsset)) : '?'}`
+      : 'Swap Quote';
+    return useSsrPageMeta({ title, description: 'A cross-chain swap quote on the Tangent decentralized exchange.', canonical: null, robots: 'noindex,nofollow' });
   }
 };

@@ -1,4 +1,5 @@
-import { AssetId } from "tangentsdk/algorithm";
+import { AssetId, ByteUtil, Chain } from "tangentsdk/algorithm";
+import { Whitelist } from "tangentsdk/whitelist";
 import { RPC } from "tangentsdk/rpc";
 import { UiUtil } from "tangentsdk/ui";
 import { Exchange } from "./exchange";
@@ -13,6 +14,62 @@ export async function tipNumber(): Promise<number> {
   return Number(value) || 0;
 }
 
+export function assetHandleParam(asset: AssetId | null | undefined): string | null {
+  if (asset == null)
+    return null;
+  if (asset.token == null)
+    return asset.chain;
+  const contractAddress = Whitelist.contractAddressOf(asset);
+  return typeof contractAddress == 'string' && asset.chain != null ? asset.chain + ':' + asset.token + ':' + contractAddress : null;
+}
+export function parseAssetRef(value: string | null | undefined): AssetId | null {
+  if (value == null)
+    return null;
+
+  try {
+    const raw = decodeURIComponent(value).trim();
+    if (raw.length < 1)
+      return null;
+
+    if (raw.length > 2 && raw[0] == '0' && (raw[1] == 'x' || raw[1] == 'X')) {
+      const numeric = new AssetId(raw);
+      return numeric.isValid() ? numeric : null;
+    }
+
+    const segments = raw.split(':');
+    if (segments.length == 1)
+      return segments[0].length > 0 ? fromHandleSafe(segments[0], undefined, undefined) : null;
+
+    const chain = segments[0].length > 0 ? segments[0] : Chain.policy.TOKEN_NAME;
+    if (segments.length != 3 || segments[1].length < 1 || segments[2].length < 1)
+      return null;
+
+    const canonical = chain == Chain.policy.TOKEN_NAME ? ':' + segments[1] + ':' + segments[2] : raw;
+    const canonicalAsset = new AssetId(ByteUtil.byteStringToUint8Array(canonical));
+    if (canonicalAsset.handle == canonical && canonicalAsset.isValid())
+      return canonicalAsset;
+
+    return fromHandleSafe(chain, segments[1], segments[2]);
+  } catch {
+    return null;
+  }
+}
+function fromHandleSafe(chain: string, token?: string, contractAddress?: string): AssetId | null {
+  try {
+    const asset = token != null && contractAddress != null ? AssetId.fromHandle(chain, token, contractAddress) : AssetId.fromHandle(chain);
+    return asset.isValid() ? asset : null;
+  } catch {
+    return null;
+  }
+}
+export function assetHandleToString(asset: AssetId | null | undefined): string | null {
+  if (asset == null)
+    return null;
+  if (asset.token == null)
+    return asset.chain != null && asset.chain.length > 0 ? asset.chain : asset.id;
+  const explicit = asset.chain == Chain.policy.TOKEN_NAME && asset.handle.startsWith(':') ? asset.chain + asset.handle : asset.handle;
+  return /^[A-Za-z0-9_.:-]+$/.test(explicit) ? explicit : asset.id;
+}
 export function toChainAssetSymbol(asset: AssetId): string {
   return asset.token ? (asset.chain ? asset.chain + ' ' : '') + asset.token : (asset.chain || UiUtil.toAssetSymbol(asset));
 }
@@ -68,8 +125,6 @@ export function toFancyValue(asset: AssetId | null, value: string | number | Big
 export function toFancyMoney(asset: AssetId | null, value: string | number | BigNumber | null, delta?: boolean) {
   return UiUtil.toMoney(asset, toFancyPrecision(value, asset), delta);
 }
-// Transaction payloads are high-entropy bytes: compression is pointless, but base64url transports
-// them ~50% shorter than hex. Same canonical bytes, denser alphabet.
 export function encodeTxParam(data: Uint8Array): string {
   let binary = '';
   for (let i = 0; i < data.length; ++i)

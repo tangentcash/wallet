@@ -1,6 +1,6 @@
-import { createElement, lazy, StrictMode, useEffect, useState, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
+import { Activity, createElement, lazy, StrictMode, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
 import { createRoot, Root } from "react-dom/client";
-import { BrowserRouter, NavigateFunction, Route, Routes, StaticRouter } from "react-router";
+import { BrowserRouter, NavigateFunction, Route, Routes, StaticRouter, matchRoutes, useLocation, UNSAFE_LocationContext, UNSAFE_RouteContext, type Location as RouterLocation, type RouteMatch } from "react-router";
 import { Box, Theme } from "@radix-ui/themes";
 import { AssetId, Uint256, Hashsig, Chain, Signing, Seckey, Pubkey, Pubkeyhash } from 'tangentsdk/algorithm';
 import { WalletKeychain, WalletType, NetworkType, TransactionInput, TransactionOutput, RPC } from 'tangentsdk/rpc';
@@ -16,6 +16,13 @@ import Mainnet from './../configs/mainnet.json';
 import BigNumber from "bignumber.js";
 
 BigNumber.config({ DECIMAL_PLACES: 18, ROUNDING_MODE: 1 });
+
+type AlivePage = {
+  key: string,
+  routeId: string,
+  location: RouterLocation,
+  matches: RouteMatch[] | null
+};
 
 export type MarkerData = {
   path: string,
@@ -833,9 +840,6 @@ export class AppData {
     this.setState();
     this.syncSystemBars();
   }
-  static setTitle(...parts: (string | null | undefined)[]): void {
-    document.title = parts.filter((v): v is string => v != null && v.length > 0).concat('Tangent').join(' · ');
-  }
   static setState(): void {
     if (this.state.setState != null)
       this.state.setState(++this.state.count);
@@ -890,21 +894,22 @@ export class AppData {
   }
 }
 
+export const BRAND = 'Tangent';
 export const ROUTE_DEFS: { id: string, path: string }[] = [
   { id: 'home', path: '/' },
-  { id: 'configure', path: '/configure' },
+  { id: 'settings', path: '/settings' },
   { id: 'explorer', path: '/explorer' },
-  { id: 'interaction', path: '/interaction' },
+  { id: 'approve', path: '/approve' },
   { id: 'block', path: '/block/:id' },
   { id: 'transaction', path: '/transaction/:id' },
   { id: 'program', path: '/program/:id' },
   { id: 'account', path: '/account/:id?' },
+  { id: 'token', path: '/token/:handle' },
   { id: 'vault', path: '/vault' },
   { id: 'terms-of-use', path: '/terms-of-use' },
   { id: 'privacy-policy', path: '/privacy-policy' },
-  { id: 'orderbook', path: '/market/:orderbook' },
+  { id: 'orderbook', path: '/market/:primary/:secondary' },
   { id: 'markets', path: '/markets/:account?' },
-  { id: 'swaps', path: '/swaps/:booking?' },
   { id: 'swap', path: '/swap/:booking' }
 ];
 
@@ -913,22 +918,46 @@ const PAGE_LOADERS = {
   'terms-of-use': () => import("./../pages/terms-of-use"),
   'privacy-policy': () => import("./../pages/privacy-policy"),
   error: () => import("./../pages/error"),
-  configure: () => import("./../pages/configure"),
+  settings: () => import("./../pages/settings"),
   account: () => import("./../pages/account"),
   vault: () => import("./../pages/vault"),
   block: () => import("./../pages/block"),
   transaction: () => import("./../pages/transaction"),
+  token: () => import("./../pages/token"),
   program: () => import("./../pages/program"),
-  interaction: () => import("./../pages/interaction"),
+  approve: () => import("./../pages/approve"),
   markets: () => import("../pages/exchange/markets"),
   orderbook: () => import("../pages/exchange/orderbook"),
-  swaps: () => import("../pages/exchange/swaps"),
-  swap: () => import("../pages/exchange/swaps")
+  swap: () => import("../pages/exchange/swap")
 } satisfies Record<string, () => Promise<{ default: ComponentType, ssr?: SsrPage }>>;
 const SSR_PAGES: Record<string, ReactNode> = { };
 const SSR_HANDLERS: Record<string, SsrPage | undefined> = { };
 const LAZY_PAGES: Record<string, LazyExoticComponent<ComponentType>> = Object.fromEntries(Object.entries(PAGE_LOADERS).map(([id, load]) => [id, lazy(load)]));
+const MATCH_ROUTES = [...ROUTE_DEFS.map((route) => ({ path: route.path, id: route.id })), { path: '*', id: 'error' }];
+const KEEP_ALIVE_LIMIT = 3;
 
+export function brandTitle(base: string): string {
+  return base.length < 1 ? BRAND : base.startsWith(BRAND) ? base : base + ' · ' + BRAND;
+}
+export function usePageTitle(...parts: (string | null | undefined)[]): void {
+  const base = parts.filter((v): v is string => v != null && v.length > 0).join(' · ');
+  useEffect(() => {
+    if (base.length > 0)
+      document.title = brandTitle(base);
+  }, [base]);
+}
+export function breadcrumbJsonLd(items: { name: string, path: string }[]): unknown[] {
+  return [{
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    'itemListElement': items.map((item, index) => ({
+      '@type': 'ListItem',
+      'position': index + 1,
+      'name': item.name,
+      'item': 'https://tangent.cash' + item.path
+    }))
+  }];
+}
 export function useSsrPageMeta(part: Partial<SsrPageMeta> & { title: string, description: string }): SsrPageMeta {
   return {
     title: part.title,
@@ -961,6 +990,47 @@ export function Page(props: { id: string }): ReactNode {
   const Lazy = LAZY_PAGES[props.id];
   return <Lazy />;
 }
+function PageHost() {
+  const location = useLocation();
+  const liveContext = useContext(UNSAFE_LocationContext)!;
+  const [alive, setAlive] = useState<AlivePage[]>([]);
+  const matches = matchRoutes(MATCH_ROUTES, location);
+  const routeId = matches != null ? matches[matches.length - 1].route.id : 'error';
+  const key = routeId == 'error' ? location.pathname + location.search : location.pathname;
+  let pages = alive;
+  const current = alive.find((item) => item.key === key);
+  if (current == null || current.location !== location) {
+    pages = (current != null
+      ? alive.map((item) => item.key === key ? { ...item, location, matches } : item)
+      : [...alive, { key, routeId, location, matches }]).slice(-KEEP_ALIVE_LIMIT);
+    setAlive(pages);
+  }
+  const scrolls = useRef(new Map<string, number>());
+  const previous = useRef<string | null>(null);
+  const scrollBefore = useRef(0);
+  scrollBefore.current = window.scrollY;
+  useLayoutEffect(() => {
+    if (previous.current != null && previous.current != key)
+      scrolls.current.set(previous.current, scrollBefore.current);
+    window.scrollTo(0, scrolls.current.get(key) ?? 0);
+    previous.current = key;
+  }, [key]);
+  return <>
+    {
+      pages.map((page) =>
+        <Activity key={page.key} mode={page.key === key ? 'visible' : 'hidden'}>
+          <div data-page={page.key} data-active={page.key === key ? 'true' : undefined}>
+            <UNSAFE_LocationContext.Provider value={page.key === key ? liveContext : { ...liveContext, location: page.location }}>
+              <UNSAFE_RouteContext.Provider value={{ outlet: null, matches: (page.key === key ? matches : page.matches) ?? [], isDataRoute: false }}>
+                <Page id={page.routeId} />
+              </UNSAFE_RouteContext.Provider>
+            </UNSAFE_LocationContext.Provider>
+          </div>
+        </Activity>
+      )
+    }
+  </>;
+}
 export function App(props?: { location?: string }): ReactNode {
   const [state, setState] = useState(0);
   AppData.state.setState = setState;
@@ -986,10 +1056,14 @@ export function App(props?: { location?: string }): ReactNode {
   }, []);
 
   const RouterContent = () => <>
-    <Routes>
-      {ROUTE_DEFS.map((route) => <Route key={route.id} path={route.path} element={<Page id={route.id} />} />)}
-      <Route path="*" element={<Page id="error" />} />
-    </Routes>
+    {
+      props?.location != null ?
+      <Routes>
+        {ROUTE_DEFS.map((route) => <Route key={route.id} path={route.path} element={<Page id={route.id} />} />)}
+        <Route path="*" element={<Page id="error" />} />
+      </Routes> :
+      <PageHost />
+    }
     <Navbar></Navbar>
   </>;
   return (

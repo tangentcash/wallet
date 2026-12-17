@@ -1,21 +1,19 @@
 import { useParams } from "react-router";
 import { useEffectAsync } from "../core/react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Box, Button } from "@radix-ui/themes";
 import { mdiAlertCircleOutline, mdiContentCopy, mdiOpenInNew } from "@mdi/js";
 import { AlertBox, AlertType } from "../components/alert";
 import { RPC } from "tangentsdk/rpc";
 import { UiUtil } from "tangentsdk/ui";
 import Icon from "../components/icon";
-import { AppData, useSsrPageMeta, type SsrPage } from "../core/app";
+import { AppData, usePageTitle, useSsrPageMeta, type SsrPage } from "../core/app";
 
 export default function ProgramPage() {
   const params = useParams();
   const [program, setProgram] = useState<{ hashcode: string, storage: string } | null>((AppData.ssr?.program as { hashcode: string, storage: string } | undefined) ?? null);
   const [loading, setLoading] = useState(AppData.ssr?.program == null);
-  useEffect(() => {
-    AppData.setTitle('Program ' + UiUtil.toAddress(program != null ? program.hashcode : params.id || '', 12));
-  }, [program, params.id]);
+  usePageTitle('Program ' + UiUtil.toAddress(program != null ? program.hashcode : params.id || '', 12));
   const seeded = useRef<boolean>(AppData.ssr?.program != null);
   useEffectAsync(async () => {
     if (seeded.current) {

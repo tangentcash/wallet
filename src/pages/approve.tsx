@@ -10,7 +10,7 @@ import { Whitelist } from "tangentsdk/whitelist";
 import { UiUtil } from "tangentsdk/ui";
 import { Ledger, Transactions } from "tangentsdk/schema";
 import { TextUtil } from "tangentsdk/text";
-import { AppData, useSsrPageMeta, type SsrPage } from "../core/app";
+import { AppData, usePageTitle, useSsrPageMeta, type SsrPage } from "../core/app";
 import { decodeTxParam } from "../core/utils";
 import { AssetImage } from "../components/asset-image";
 import { AssetName } from "../components/asset-name";
@@ -33,10 +33,6 @@ const NOTE_ICONS: Record<string, string> = {
   'water-off': mdiWaterOff
 };
 
-// The page remounts fully when wallet state changes (unlock triggers an app-wide re-render) and
-// dev mode double-mounts effects; both would fire a duplicate getaccountbalances. Coalesce onto a
-// single in-flight request and serve briefly-cached results so a remount does not refetch.
-// Keyed by address + network; explicitly invalidated once this page broadcasts a transaction.
 const BALANCES_FRESH_MS = 5000;
 let balancesCache: { key: string, time: number, data: any[] } | null = null;
 const balancesPending = new Map<string, Promise<any[]>>();
@@ -165,7 +161,7 @@ function DropdownMenuAuto(props: { props: { programError: string | null, loading
   );
 }
 
-export default function InteractionPage() {
+export default function ApprovePage() {
   const ownerAddress = AppData.getWalletAddress() || '';
   const [query] = useSearchParams();
   const [assets, setAssets] = useState<any[]>([]);
@@ -599,9 +595,7 @@ export default function InteractionPage() {
       }
     }
   }, []);
-  useEffect(() => {
-    AppData.setTitle('Approve' + (asset != -1 && assets[asset] != null ? ' ' + UiUtil.toAssetSymbol(assets[asset].asset) : '') + ' action');
-  }, [asset, assets]);
+  usePageTitle(asset != -1 && assets[asset] != null ? 'Approve ' + UiUtil.toAssetSymbol(assets[asset].asset) + ' action' : 'Confirm Transaction');
 
   if (!AppData.isWalletReady() || query.has('add') || query.has('import')) {
     return <WalletGate />;
@@ -839,6 +833,6 @@ export default function InteractionPage() {
 
 export const ssr: SsrPage = {
   meta() {
-    return useSsrPageMeta({ title: 'Confirm Transaction', description: 'Transaction approval screen of the Tangent wallet.', robots: 'noindex,nofollow' });
+    return useSsrPageMeta({ title: 'Confirm Transaction', description: 'Transaction approval screen of the Tangent wallet.', robots: 'noindex,nofollow', canonical: null });
   }
 };

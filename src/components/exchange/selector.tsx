@@ -1,6 +1,6 @@
 import { mdiAlphabeticalVariant, mdiCancel, mdiConsole, mdiHistory, mdiMagnify, mdiPlus } from "@mdi/js";
 import { Box, Button, Dialog, Flex, Select, Text } from "@radix-ui/themes";
-import { ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AssetId, Chain } from "tangentsdk/algorithm";
 import { UiUtil } from "tangentsdk/ui";
 import { Whitelist } from "tangentsdk/whitelist";
@@ -60,6 +60,20 @@ export default function AssetSelector(props: { children: ReactNode, title?: stri
   const [query, setQuery] = useState('');
   const [history, setHistory] = useState<SelectorAsset[]>([]);
   const [assets, setAssets] = useState<SelectorAsset[]>([]);
+  const [defaults, setDefaults] = useState<SelectorAsset[]>([]);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const defaultsRequested = useRef(false);
+  const loadDefaults = useCallback(() => {
+    if (defaultsRequested.current)
+      return;
+
+    defaultsRequested.current = true;
+    Exchange.assetQuery().then((result) => {
+      setDefaults(result.map((x) => ({ asset: x, contractAddress: Whitelist.contractAddressOf(x) })).filter((v) => offOk(v.asset)).sort(assetSort));
+    }).catch(() => {
+      defaultsRequested.current = false;
+    });
+  }, [offOk]);
   const [selected, setSelected] = useState<SelectorAsset | null>(null);
   const [added, setAdded] = useState<SelectorAsset[]>([]);
   const policy = useMemo((): BlockchainInfo | null => policyIndex != null ? Exchange.descriptors[policyIndex] : null, [policyIndex]);
@@ -112,14 +126,11 @@ export default function AssetSelector(props: { children: ReactNode, title?: stri
   }, [props.balances, query, added, offOk]);
   const showSelected = props.value != null && selected != null && !balanceMatches.some((v) => v.asset.id == selected?.asset.id);
   const remoteMatches = useMemo((): SelectorAsset[] => {
-    if (!props.balances)
-      return assets;
-    if (!query.trim().length)
-      return [];
-    return assets.filter((v) => !balanceMatches.some((b) => b.asset.id == v.asset.id) && v.asset.id != selected?.asset.id && !added.some((a) => a.asset.id == v.asset.id));
-  }, [props.balances, balanceMatches, selected, added, assets, query]);
+    const source = query.trim().length ? assets : defaults;
+    return source.filter((v) => !balanceMatches.some((b) => b.asset.id == v.asset.id) && v.asset.id != selected?.asset.id && !added.some((a) => a.asset.id == v.asset.id));
+  }, [balanceMatches, selected, added, assets, defaults, query]);
   const historyItems = useMemo(() => history.filter((v) => offOk(v.asset)), [history, offOk]);
-  const showHistory = !added.length && !balanceMatches.length && !remoteMatches.length && !showSelected && !loading && !query.trim().length && (!props.balances || !props.balances.length) && historyItems.length > 0;
+  const showHistory = !added.length && !balanceMatches.length && !showSelected && !loading && !query.trim().length && (!props.balances || !props.balances.length) && historyItems.length > 0;
   const showEmpty = !added.length && !balanceMatches.length && !remoteMatches.length && !showSelected && !loading && query.trim().length > 0;
   const useAsset = useCallback((asset: AssetId | null) => {
     if (props.onChange)
@@ -173,7 +184,7 @@ export default function AssetSelector(props: { children: ReactNode, title?: stri
   }, []);
 
   return (
-	<Dialog.Root>
+	<Dialog.Root open={dialogOpen} onOpenChange={(value) => { setDialogOpen(value); if (value) loadDefaults(); }}>
 		<Dialog.Trigger>{ props.children }</Dialog.Trigger>
     <Dialog.Content className="sheet-content token-picker" maxWidth="450px">
       <Dialog.Title style={{ fontWeight: 750, fontSize: 16, margin: '0 0 12px', color: 'var(--text)' }}>Find { props.title || ' a token' }</Dialog.Title>
@@ -210,17 +221,17 @@ export default function AssetSelector(props: { children: ReactNode, title?: stri
         </Box>
       }
       {
-        remoteMatches.length > 0 &&
-        <Box>
-          <div className="menu-cap" style={{ padding: '14px 2px 4px' }}>{ balanceMatches.length > 0 ? 'All tokens' : 'Tokens' }</div>
-          { remoteMatches.map((item) => <TokenRow key={item.asset.id} item={item} onSelect={useAsset}></TokenRow>) }
-        </Box>
-      }
-      {
         showHistory &&
         <Box>
           <div className="menu-cap" style={{ padding: '14px 2px 4px' }}>Recent</div>
           { historyItems.map((item) => <TokenRow key={item.asset.id} item={item} onSelect={useAsset} trailing={<Icon path={mdiHistory} size={0.7} style={{ color: 'var(--text-3)', flex: 'none' }}></Icon>}></TokenRow>) }
+        </Box>
+      }
+      {
+        remoteMatches.length > 0 &&
+        <Box>
+          <div className="menu-cap" style={{ padding: '14px 2px 4px' }}>{ balanceMatches.length > 0 ? 'All tokens' : 'Tokens' }</div>
+          { remoteMatches.map((item) => <TokenRow key={item.asset.id} item={item} onSelect={useAsset}></TokenRow>) }
         </Box>
       }
       {

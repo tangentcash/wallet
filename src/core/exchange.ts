@@ -1,7 +1,6 @@
-import { AssetId, ByteUtil, Hashing } from "tangentsdk/algorithm";
+import { AssetId, ByteUtil, Hashing, Uint256 } from "tangentsdk/algorithm";
 import { UiUtil } from "tangentsdk/ui";
 import { PreflightCallback, RPC } from "tangentsdk/rpc";
-import { Stream, Viewable } from "tangentsdk/serialization";
 import { Whitelist } from "tangentsdk/whitelist";
 import { AppStorage } from "./storage"
 import { AppData } from "./app"
@@ -390,20 +389,24 @@ export class Exchange {
       return primaryTarget ? primaryTarget.price : { open: null, close: null };
     }
   }
-  static toOrderbookQuery(primaryAsset: AssetId, secondaryAsset: AssetId): string {
-    const query = new Stream();
-    query.writeInteger(primaryAsset.toUint256());
-    query.writeInteger(secondaryAsset.toUint256());
-    return query.encode();
+  static toOrderbookSlug(primaryAsset: AssetId, secondaryAsset: AssetId): string {
+    const part = (asset: AssetId): string => asset.handle != null && asset.handle.length > 0 && /^[A-Za-z0-9_.:]+$/.test(asset.handle) ? asset.handle : asset.id;
+    return part(primaryAsset) + '-' + part(secondaryAsset);
   }
-  static fromOrderbookQuery(orderbookQuery: string): { primaryAsset: AssetId | null, secondaryAsset: AssetId | null } {
-    const query = Stream.decode(orderbookQuery);
-    const primaryAsset = query.readInteger(query.readType() || Viewable.Invalid);
-    const secondaryAsset = query.readInteger(query.readType() || Viewable.Invalid);
-    return {
-      primaryAsset: primaryAsset ? new AssetId(primaryAsset.toHex()) : null,
-      secondaryAsset: secondaryAsset ? new AssetId(secondaryAsset.toHex()) : null
-    }
+  static fromOrderbookSlug(orderbookSlug: string): { primaryAsset: AssetId | null, secondaryAsset: AssetId | null } {
+    const parts = orderbookSlug.split('-');
+    if (parts.length != 2 || parts[0].length < 1 || parts[1].length < 1)
+      return { primaryAsset: null, secondaryAsset: null };
+
+    const asset = (value: string): AssetId | null => {
+      try {
+        const target = value.indexOf('0x') == 0 ? new AssetId(value) : new AssetId(new Uint256(ByteUtil.byteStringToUint8Array(value)).toCompactHex());
+        return target.isValid() ? target : null;
+      } catch {
+        return null;
+      }
+    };
+    return { primaryAsset: asset(parts[0]), secondaryAsset: asset(parts[1]) };
   }
   static snapshot(): Record<string, unknown> {
     return {
@@ -415,16 +418,25 @@ export class Exchange {
       rate: this.equityRate
     };
   }
-  static dispatchEvent(type: string, notification: any) {
-    if (type == 'update:chain' && notification != null && notification.data != null) {
-      const tip = Number(notification.data.tip);
+  static dispatchEvent(type: string, data: any) {
+    if (type == 'bundle') {
+      if (Array.isArray(data)) {
+        for (const item of data) {
+          if (Array.isArray(item) && typeof item[0] == 'string')
+            this.dispatchEvent(item[0], item[1]);
+        }
+      }
+      return;
+    }
+    if (type == 'chain' && data != null) {
+      const tip = Number(data.t);
       if (Number.isFinite(tip))
         this.tip = tip;
     }
-    if (type == 'update:trade' && notification != null && notification.data != null && notification.data.secondaryBase != null) {
+    if (type == 'trade' && data != null && data.b != null) {
       try {
-        const asset = new AssetId(notification.data.primaryAsset.id);
-        const price = new BigNumber(notification.data.price);
+        const asset = new AssetId(data.p);
+        const price = new BigNumber(data.r);
         const symbol = asset.token || asset.chain || '';
         const whitelist = !!Whitelist.contractAddressOf(asset);
         const prev = this.prices[symbol];
@@ -433,10 +445,20 @@ export class Exchange {
         }
       } catch { }
     }
-    window.dispatchEvent(new CustomEvent(type, {
-      detail: notification.data
+    window.dispatchEvent(new CustomEvent(Exchange.eventNames[type] || type, {
+      detail: data
     }));
   }
+  private static readonly eventNames: Record<string, string> = {
+    chain: 'update:chain',
+    contract: 'update:contract',
+    dp: 'update:delegated-pool',
+    order: 'update:order',
+    pool: 'update:pool',
+    trade: 'update:trade',
+    level: 'update:level',
+    booking: 'update:booking'
+  };
   static setEquityAsset(asset: AssetId): boolean {
     if (this.equityAsset.id != asset.id && asset.chain && !asset.token && !asset.checksum && Currencies.find(x => x[0] == asset.chain)) {
       this.ready = false;
@@ -473,7 +495,7 @@ export class Exchange {
     } catch { }
   }
   static setOrderbook(orderbook: string): void {
-    const target = this.fromOrderbookQuery(orderbook);
+    const target = this.fromOrderbookSlug(orderbook);
     const value = target.primaryAsset && target.secondaryAsset ? orderbook : null;
     if (value != this.orderbook)
       AppStorage.set(ExchangeField.Orderbook, this.orderbook = value);
@@ -545,11 +567,10 @@ export class Exchange {
 
           try {
             const data: any = JSON.parse(message);
-            if (data != null && typeof data.id != 'undefined') {
-              if (typeof data.notification == 'object') {
-                if (data.notification != null && typeof data.notification.type == 'string')
-                  this.dispatchEvent(data.notification.type, data.notification);
-              } else if (typeof data.result != 'undefined' && data.id != null) {
+            if (data != null && Array.isArray(data.event) && typeof data.event[0] == 'string') {
+              this.dispatchEvent(data.event[0], data.event[1]);
+            } else if (data != null && typeof data.id != 'undefined') {
+              if (typeof data.result != 'undefined' && data.id != null) {
                 if (data.id != 'connect') {
                   const response = this.requests.pending.get(data.id.toString());
                   if (response != null)
@@ -596,7 +617,7 @@ export class Exchange {
         this.preloadEquity = null;
         this.ready = true;
         this.orderbook = AppStorage.get(ExchangeField.Orderbook);
-        this.dispatchEvent('exchange:ready', { data: { } });
+        this.dispatchEvent('exchange:ready', { });
       } else try {
         const result = await this.fetch('no-cache-internal', 'GET', 'assets', { base: this.equityAsset.chain || undefined });
         if (result != null) {
@@ -620,7 +641,7 @@ export class Exchange {
 
         this.ready = true;
         this.orderbook = AppStorage.get(ExchangeField.Orderbook);
-        this.dispatchEvent('exchange:ready', { data: { } });
+        this.dispatchEvent('exchange:ready', { });
       } catch { }
     }
 
@@ -735,9 +756,10 @@ export class Exchange {
     socket.close();
     return true;
   }
-  static async assetQuery(query: string): Promise<AssetId[]> {
-    const result = await this.fetch('no-cache', 'GET', `asset/query`, { query: query.trim() });
-    return result.map((item: any) => new AssetId(item.id));
+  static async assetQuery(query?: string): Promise<AssetId[]> {
+    const term = query != null ? query.trim() : '';
+    const result = await this.fetch('no-cache', 'GET', `asset/query`, term.length > 0 ? { query: term } : { });
+    return (Array.isArray(result) ? result as { id: string }[] : []).map((item) => new AssetId(item.id));
   }
   static async assetPrices(): Promise<PriceDescriptors> {
     const result = await this.fetch('no-cache', 'GET', `asset/prices`, { });

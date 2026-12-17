@@ -660,7 +660,7 @@ export function PerformerButton(props: { name: string, title: string, descriptio
         query.append('i', item.icon || '');
       }
 
-      navigate(`/interaction?${query.toString()}`);
+      navigate(`/approve?${query.toString()}`);
     } catch (exception: any) {
       AlertBox.open(AlertType.Error, 'Build failed: ' + exception.message);
     }

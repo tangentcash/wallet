@@ -6,9 +6,9 @@ import { RPC } from 'tangentsdk/rpc';
 import { AssetId } from 'tangentsdk/algorithm';
 import { UiUtil } from 'tangentsdk/ui';
 import { Exchange, AggregatedPair } from './exchange';
+import { assetHandleToString } from './utils';
 import { renderOgImage } from './og';
-import { tipNumber } from './utils';
-import { App, AppData, ROUTE_DEFS, useSsrPageMeta, useSsrPage, useSsrPages, SsrMarker, type SsrPageMeta } from './app';
+import { App, AppData, BRAND, brandTitle, ROUTE_DEFS, useSsrPageMeta, useSsrPage, useSsrPages, SsrMarker, type SsrPageMeta } from './app';
 
 export type { MarkerData } from './app';
 export { SsrMarker };
@@ -49,7 +49,7 @@ export class Connections {
   }
 }
 
-const BRAND = 'Tangent';
+
 const ORIGIN = 'https://tangent.cash';
 const DEFAULT_DESCRIPTION = 'A privacy-focused, non-custodial cryptocurrency exchange built on its own blockchain. Trade securely and anonymously with no KYC or registration required.';
 
@@ -91,16 +91,16 @@ function siteJsonLd(): unknown[] {
       '@type': 'ItemList',
       'name': BRAND + ' sections',
       'itemListElement': [
-        { '@type': 'ListItem', 'position': 1, 'name': 'Swap coins', 'item': ORIGIN + '/swaps' },
+        { '@type': 'ListItem', 'position': 1, 'name': 'Swap coins', 'item': ORIGIN + '/markets?view=router' },
         { '@type': 'ListItem', 'position': 2, 'name': 'Markets', 'item': ORIGIN + '/markets' },
-        { '@type': 'ListItem', 'position': 3, 'name': 'Liquidity pools', 'item': ORIGIN + '/markets?view=market-delegated-pools' },
+        { '@type': 'ListItem', 'position': 3, 'name': 'Liquidity pools', 'item': ORIGIN + '/markets?view=delegated-pools' },
         { '@type': 'ListItem', 'position': 4, 'name': 'Explorer', 'item': ORIGIN + '/explorer' }
       ]
     }
   ];
 }
 function renderHead(meta: SsrPageMeta): { title: string, tags: string } {
-  const title = meta.title.startsWith(BRAND) ? meta.title : meta.title + ' · ' + BRAND;
+  const title = brandTitle(meta.title);
   const url = meta.canonical != null ? ORIGIN + meta.canonical : null;
   const tags: string[] = [];
   if (meta.canonical != null)
@@ -227,8 +227,6 @@ export class Renderer {
   private static appearance: 'dark' | 'light' = 'dark';
   private static verbose = false;
   private static quietRpc = false;
-  private static readonly sitemapBlocks = 64;
-  private static readonly sitemapTransactions = 64;
   private static readonly sitemapPairs = 128;
 
   static init(keepAliveMs: number, verbose?: boolean): void {
@@ -287,13 +285,7 @@ export class Renderer {
   }
   private static async renderPage(path: string, quote?: string): Promise<{ html: string; meta: SsrPageMeta; route: string | null }> {
     Connections.touch();
-    await Renderer.prepare();
-    if (!Renderer.booted) {
-      await AppData.main(true);
-      Renderer.booted = true;
-      AppData.props.account = Renderer.account;
-      AppData.props.appearance = Renderer.appearance;
-    }
+    await Renderer.ensureBooted();
     Renderer.applyRpcLogging();
     Exchange.setEquityAsset(AssetId.fromHandle(quote != null && quote.length > 0 ? quote : 'USD'));
     await Exchange.connectSocket(false);
@@ -319,7 +311,19 @@ export class Renderer {
     Connections.touch();
     return { html, meta, route: routeId };
   }
+  private static async ensureBooted(): Promise<void> {
+    await Renderer.prepare();
+    if (Renderer.booted)
+      return;
+
+    await AppData.main(true);
+    Renderer.booted = true;
+    AppData.props.account = Renderer.account;
+    AppData.props.appearance = Renderer.appearance;
+  }
   static async sitemap(): Promise<string> {
+    Connections.touch();
+    await Renderer.ensureBooted();
     const urls: string[] = [];
     const add = (loc: string, changefreq: string | null, priority: string | null, lastmod: string | null) => {
       urls.push('<url><loc>' + escapeXml(ORIGIN + loc) + '</loc>'
@@ -332,34 +336,32 @@ export class Renderer {
     add('/', 'daily', '1.0', null);
     add('/explorer', 'hourly', '0.9', null);
     add('/explorer?view=transactions', 'hourly', '0.8', null);
+    add('/explorer?view=vaults', 'daily', '0.7', null);
     add('/markets', 'daily', '0.9', null);
-    add('/swaps', 'daily', '0.9', null);
     add('/terms-of-use', 'yearly', '0.3', null);
     add('/privacy-policy', 'yearly', '0.3', null);
 
-    const tip = await tipNumber().catch(() => 0);
-    if (tip > 0)
-      for (let number = tip; number > Math.max(0, tip - Renderer.sitemapBlocks); number--)
-        add('/block/' + number, null, '0.5', null);
+    Exchange.quiet = true;
+    const [pairs, chains] = await Promise.all([
+      Exchange.marketPairs().catch(() => null),
+      RPC.getBlockchains().catch(() => null)
+    ]);
+    Exchange.quiet = false;
 
-    const transactions = await RPC.getFinalizedTransactions(0, Renderer.sitemapTransactions, 2).catch(() => null);
-    if (Array.isArray(transactions)) {
-      for (const item of transactions) {
-        const record = item != null && typeof item == 'object' ? item as Record<string, unknown> : null;
-        const inner = record?.transaction != null && typeof record.transaction == 'object' ? record.transaction as Record<string, unknown> : record;
-        const hash = typeof inner?.hash == 'string' ? inner.hash : typeof record?.transaction_hash == 'string' ? record.transaction_hash : '';
-        if (hash.length > 0)
-          add('/transaction/' + hash, null, '0.5', null);
+    const native = new AssetId();
+    add('/token/' + native.handle, 'weekly', '0.8', null);
+    if (Array.isArray(chains)) {
+      for (const chain of chains) {
+        const name = chain != null && typeof chain == 'object' && 'chain' in chain && typeof chain.chain == 'string' ? chain.chain : null;
+        if (name != null && name.length > 0 && name != native.handle)
+          add('/token/' + encodeURIComponent(name), 'weekly', '0.6', null);
       }
     }
 
-    Exchange.quiet = true;
-    const pairs = await Exchange.marketPairs().catch(() => null);
-    Exchange.quiet = false;
     if (Array.isArray(pairs)) {
       for (const pair of pairs.slice(0, Renderer.sitemapPairs)) {
         if (pair.primaryAsset != null && pair.secondaryAsset != null)
-          add('/market/' + Exchange.toOrderbookQuery(pair.primaryAsset, pair.secondaryAsset), 'hourly', '0.7', null);
+          add('/market/' + assetHandleToString(pair.primaryAsset) + '/' + assetHandleToString(pair.secondaryAsset), 'hourly', '0.7', null);
       }
     }
 

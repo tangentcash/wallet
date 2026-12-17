@@ -2,8 +2,8 @@ import { Box, Button, Flex, SegmentedControl, Select, Tooltip } from "@radix-ui/
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertBox, AlertType } from "../components/alert";
-import { AppData, ASSET_INFORMATION, ExtendedField, useSsrPageMeta, type SsrPage } from "../core/app";
-import { tipNumber } from "../core/utils";
+import { AppData, ASSET_INFORMATION, ExtendedField, usePageTitle, useSsrPageMeta, type SsrPage } from "../core/app";
+import { tipNumber, parseAssetRef } from "../core/utils";
 import { AssetId, Chain, Signing } from "tangentsdk/algorithm";
 import { Assetlist } from "tangentsdk/assetlist";
 import { EventResolver, RPC, SummaryState } from "tangentsdk/rpc";
@@ -21,37 +21,79 @@ import { ViewLinks } from "../components/view-links";
 import InfiniteScroll from "react-infinite-scroll-component";
 import BigNumber from "bignumber.js";
 
+function explorerTitle(view: string, asset: AssetId | null): string {
+  if (view == 'vaults')
+    return asset != null ? Assetlist.toName(asset) + ' vaults' : 'Vaults';
+  if (view == 'transactions')
+    return 'Latest Transactions';
+  return 'Blockchain Explorer';
+}
+
 const BLOCK_COUNT = 64;
 const TRANSACTION_COUNT = 16;
 const VAULT_COUNT = 16;
+function toVaultRows(data: any[], asset: AssetId, showQueue: boolean): any[] {
+  return data.map((x) => {
+    const balance: BigNumber | null = x.balances.find((v: any) => v.asset.id == asset.id)?.supply || null;
+    x.sendable = balance ? balance.gte(x.instance.fee_rate) : false;
+    x.balances = x.balances.map((y: any) => ({ ...y, whitelist: Whitelist.has(y.asset) })).sort((a: any, b: any) => {
+      if ((a.whitelist && !b.whitelist) || (!a.asset.token && b.asset.token)) {
+        return -1;
+      } else if ((!a.whitelist && b.whitelist) || (a.asset.token && !b.asset.token)) {
+        return 1;
+      } else {
+        const nameA = a.asset.token || a.asset.chain || a.asset.handle;
+        const nameB = b.asset.token || b.asset.chain || b.asset.handle;
+        const comparison = nameA.localeCompare(nameB);
+        return comparison == 0 ? new AssetId(a.asset.id).handle.localeCompare(new AssetId(b.asset.id).handle) : comparison;
+      }
+    });
+    x.queue = x.queue.sort((a: any, b: any) => new BigNumber(a.index).minus(b.index).toNumber());
+    x.showQueue = showQueue;
+    return x;
+  });
+}
+async function loadVaultsForSsr(query: URLSearchParams): Promise<{ rows: any[], more: boolean } | null> {
+  const id = query.get('asset');
+  if (id == null)
+    return null;
+
+  const asset = parseAssetRef(id);
+  if (asset == null)
+    return null;
+
+  let data = await RPC.getBestBridgeInstancesByBalance(asset, 0, VAULT_COUNT).catch(() => null);
+  if (!Array.isArray(data) || data.length < 1)
+    data = await RPC.getBestBridgeInstancesBySecurity(asset, 0, VAULT_COUNT).catch(() => null);
+
+  if (!Array.isArray(data))
+    return { rows: [], more: false };
+
+  return { rows: toVaultRows(data, asset, query.has('queue')), more: data.length >= VAULT_COUNT };
+}
 
 export default function ExplorerPage() {
   const [search, setSearch] = useSearchParams();
   const [counter, setCounter] = useState(0);
   const [loading, setLoading] = useState(false);
   const [subject, setSubject] = useState('');
-  const [asset, setAsset] = useState<AssetId | null>(null);
+  const [asset, setAsset] = useState<AssetId | null>(() => parseAssetRef(search.get('asset')));
   const [withdrawTarget, setWithdrawTarget] = useState<{ asset: AssetId, vault: string, fee: BigNumber | null } | null>(null);
   const [claimTarget, setClaimTarget] = useState<string | null>(null);
-  const [blockchains, setBlockchains] = useState<any[]>([]);
+  const [blockchains, setBlockchains] = useState<any[]>((AppData.ssr?.blockchains as any[] | undefined) ?? []);
   const [tab, setTab] = useState<'blocks' | 'transactions' | 'vaults'>(() => {
     const view = search.get('view');
     return view == 'transactions' || view == 'vaults' ? view : 'blocks';
   });
   const [blocks, setBlocks] = useState<{ blockNumber: number, blockHash: string }[]>((AppData.ssr?.blocks as { blockNumber: number, blockHash: string }[] | undefined) ?? []);
   const [transactions, setTransactions] = useState<{ transaction: any, receipt?: any, state?: SummaryState }[]>((AppData.ssr?.transactions as { transaction: any, receipt?: any, state?: SummaryState }[] | undefined) ?? []);
-  const [vaults, setVaults] = useState<any[]>([]);
+  const [vaults, setVaults] = useState<any[]>((AppData.ssr?.vaults as any[] | undefined) ?? []);
   const [moreBlocks, setMoreBlocks] = useState(true);
   const [moreTransactions, setMoreTransactions] = useState(true);
-  const [moreVaults, setMoreVaults] = useState(true);
+  const [moreVaults, setMoreVaults] = useState<boolean>(AppData.ssr?.moreVaults !== false);
   const searchInput = useRef<HTMLInputElement | null>(null);
   const navigate = useNavigate();
-  useEffect(() => {
-    if (tab == 'vaults')
-      AppData.setTitle(asset != null ? Assetlist.toName(asset) + ' vaults' : 'Vaults');
-    else
-      AppData.setTitle(tab == 'transactions' ? 'Transactions' : 'Blocks');
-  }, [tab, asset]);
+  usePageTitle(explorerTitle(tab, asset));
   const blockNumber = useMemo((): BigNumber | null => {
     const seedTip = AppData.ssr?.tip;
     return AppData.tip ?? (typeof seedTip == 'number' || typeof seedTip == 'string' ? new BigNumber(seedTip as number) : null);
@@ -83,6 +125,40 @@ export default function ExplorerPage() {
       return jump('/block/' + value);
     }
 
+    if (input.indexOf(':') > 0) {
+      const segments = input.split(':');
+      if (segments.length == 3 && segments[0].length > 0 && segments[1].length > 0 && segments[2].length > 0) {
+        let chains = blockchains;
+        if (chains.length < 1)
+          chains = (await RPC.getBlockchains().catch(() => null)) || [];
+
+        const upper = segments[0].toUpperCase();
+        const known = upper == new AssetId().handle || chains.some((item: any) => item != null && typeof item == 'object' && item.chain == upper);
+        return jump('/token/' + (known ? upper : segments[0]) + ':' + segments[1] + ':' + segments[2]);
+      }
+    }
+
+    if (/^[A-Za-z]+$/.test(input)) {
+      let chains = blockchains;
+      if (chains.length < 1)
+        chains = (await RPC.getBlockchains().catch(() => null)) || [];
+
+      const native = new AssetId().handle;
+      if (input == native)
+        return jump('/token/' + native);
+
+      const exact = chains.find((item: any) => item != null && typeof item == 'object' && item.chain == input);
+      if (exact != null)
+        return jump('/token/' + input);
+
+      if (input != input.toUpperCase() && chains.some((item: any) => item != null && typeof item == 'object' && item.chain == input.toUpperCase()))
+        return jump('/token/' + input.toUpperCase());
+    }
+
+    if (/^0x[0-9a-f]{128}$/.test(value)) {
+      return jump('/program/' + input);
+    }
+
     try {
       const block = await RPC.getBlockByHash(value);
       if (block != null) {
@@ -91,7 +167,7 @@ export default function ExplorerPage() {
     } catch { }
 
     jump('/transaction/' + input);
-  }, [subject, loading]);
+  }, [subject, loading, blockchains]);
   const findBlocks = useCallback(async (refresh?: boolean) => {
     const tip = AppData.tip?.toNumber() || 0;
     try {
@@ -157,25 +233,7 @@ export default function ExplorerPage() {
 
       const showQueue = search.has('queue');
       const result = refresh ? data : data.concat(vaults);
-      setVaults(result.map((x) => {
-        const balance: BigNumber | null = x.balances.find((v: any) => v.asset.id == asset.id)?.supply || null;
-        x.sendable = balance ? balance.gte(x.instance.fee_rate) : false;
-        x.balances = x.balances.map((y: any) => ({ ...y, whitelist: Whitelist.has(y.asset) })).sort((a: any, b: any) => {
-          if ((a.whitelist && !b.whitelist) || (!a.asset.token && b.asset.token)) {
-            return -1;
-          } else if ((!a.whitelist && b.whitelist) || (a.asset.token && !b.asset.token)) {
-            return 1;
-          } else {
-            const nameA = a.asset.token || a.asset.chain || a.asset.handle;
-            const nameB = b.asset.token || b.asset.chain || b.asset.handle;
-            const comparison = nameA.localeCompare(nameB);
-            return comparison == 0 ? new AssetId(a.asset.id).handle.localeCompare(new AssetId(b.asset.id).handle) : comparison;
-          }
-        });
-        x.queue = x.queue.sort((a: any, b: any) => new BigNumber(a.index).minus(b.index).toNumber());
-        x.showQueue = showQueue;
-        return x;
-      }));
+      setVaults(toVaultRows(result, new AssetId(asset.id), showQueue));
       setMoreVaults(data.length >= VAULT_COUNT);
       return result;
     } catch {
@@ -187,6 +245,7 @@ export default function ExplorerPage() {
   }, [asset, vaults, search]);
   const seededBlocks = useRef<boolean>(AppData.ssr?.blocks != null);
   const seededTransactions = useRef<boolean>(AppData.ssr?.transactions != null);
+  const seededVaults = useRef<boolean>(Array.isArray(AppData.ssr?.vaults));
   useEffectAsync(async () => {
     await AppData.sync();
     switch (tab) {
@@ -206,7 +265,10 @@ export default function ExplorerPage() {
       }
       case 'vaults': {
         if (asset != null) {
-          await findVaults(true);
+          if (seededVaults.current)
+            seededVaults.current = false;
+          else
+            await findVaults(true);
         }
         break;
       }
@@ -215,7 +277,13 @@ export default function ExplorerPage() {
     }
     setCounter(new Date().getTime());
   }, [tab, asset]);
+  const seededBlockchains = useRef<boolean>(Array.isArray(AppData.ssr?.blockchains));
   useEffectAsync(async () => {
+    if (seededBlockchains.current) {
+      seededBlockchains.current = false;
+      return;
+    }
+
     const blockchainData = await RPC.getBlockchains();
     if (Array.isArray(blockchainData))
       setBlockchains(blockchainData.sort((a, b) => new AssetId(a.id).handle.localeCompare(new AssetId(b.id).handle)));   
@@ -226,14 +294,15 @@ export default function ExplorerPage() {
       setTab(view as any);
     }
 
-    const id = search.get('asset');
-    if (id != null) {
-      setAsset(new AssetId(id));
+    const parsed = parseAssetRef(search.get('asset'));
+    if (parsed != null && parsed.id != (asset?.id ?? '')) {
+      setAsset(parsed);
     }
   }, [search]);
 
   return (
     <Box>
+      <h1 className="page-h1-sr">Tangent blockchain explorer</h1>
       <WithdrawDialog open={withdrawTarget != null} onOpenChange={(open) => { if (!open) setWithdrawTarget(null); }} asset={withdrawTarget?.asset ?? null} vault={withdrawTarget?.vault ?? ''} fee={withdrawTarget?.fee ?? null} balance={null} back={search.toString().length > 0 ? '/explorer?' + search.toString() : '/explorer'} />
       <RouteSenderDialog open={claimTarget != null} onOpenChange={(open) => { if (!open) setClaimTarget(null); }} asset={asset} bridgeHash={claimTarget || ''} back={search.toString().length > 0 ? '/explorer?' + search.toString() : '/explorer'} />
       <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '16px 18px' }}>
@@ -422,7 +491,7 @@ export default function ExplorerPage() {
 
                           try {
                             const transaction = NativeBuilder.route(new AssetId(asset.id), item.instance.bridge_hash);
-                            navigate(`/interaction?transaction=${encodeURIComponent(transaction)}&back=${encodeURIComponent(location.pathname + location.search)}`);
+                            navigate(`/approve?transaction=${encodeURIComponent(transaction)}&back=${encodeURIComponent(location.pathname + location.search)}`);
                           } catch (exception) {
                             AlertBox.open(AlertType.Error, (exception as Error).message);
                           }
@@ -487,9 +556,11 @@ export const ssr: SsrPage = {
     const view = query.get('view') || 'blocks';
     const wantTransactions = view == 'transactions';
     const wantBlocks = view == 'blocks';
-    const [tip, transactions] = await Promise.all([
+    const [tip, transactions, vaults, chains] = await Promise.all([
       tipNumber().catch(() => 0),
-      wantTransactions ? Promise.race([RPC.getFinalizedTransactions(0, 16, 2).catch(() => null), new Promise<null>((resolve) => { setTimeout(resolve, 4000); })]) : Promise.resolve(null)
+      wantTransactions ? Promise.race([RPC.getFinalizedTransactions(0, 16, 2).catch(() => null), new Promise<null>((resolve) => { setTimeout(resolve, 4000); })]) : Promise.resolve(null),
+      view == 'vaults' ? loadVaultsForSsr(query).catch(() => null) : Promise.resolve(null),
+      view == 'vaults' ? RPC.getBlockchains().catch(() => null) : Promise.resolve(null)
     ]);
     const hashes = wantBlocks && tip > 0 ? await RPC.getBlocks(Math.max(1, tip - blockCount + 1), blockCount).catch(() => null) : null;
     const blocks = Array.isArray(hashes)
@@ -500,17 +571,26 @@ export const ssr: SsrPage = {
       blocks,
       transactions: wantTransactions && Array.isArray(transactions)
         ? transactions.map((value) => ({ ...value, state: EventResolver.calculateSummaryState(value?.receipt?.events) }))
+        : null,
+      vaults: vaults?.rows ?? null,
+      moreVaults: vaults?.more ?? false,
+      blockchains: view == 'vaults' && Array.isArray(chains)
+        ? chains.sort((a, b) => new AssetId(a.id).handle.localeCompare(new AssetId(b.id).handle))
         : null
     };
   },
   meta(_params, data, query) {
     const view = query.get('view') || 'blocks';
+    let metaAsset: AssetId | null = null;
+    const assetParam = query.get('asset');
+    if (assetParam != null)
+      metaAsset = parseAssetRef(assetParam);
     if (view == 'transactions')
       return useSsrPageMeta({ title: 'Latest Transactions', description: 'Browse the latest confirmed transactions on the Tangent blockchain: status, value, fees and receipt events, updated in real time.', canonical: '/explorer?view=transactions' });
 
     const tip = data?.tip as number | null | undefined;
     return useSsrPageMeta({
-      title: 'Blockchain Explorer',
+      title: explorerTitle(view, metaAsset),
       description: tip != null
         ? `Explore the Tangent blockchain: search blocks, transactions and addresses. Current chain height is ${tip}.`
         : 'Explore the Tangent blockchain: search blocks, transactions and addresses, and watch new blocks confirm in real time.',

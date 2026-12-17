@@ -25,8 +25,8 @@ const SETUP_TABS: { id: SetupSection, label: string }[] = [
   { id: 'migrations', label: 'Migrations' }
 ];
 
-function toInteractionPath(transaction: string, back?: string): string {
-  return `/interaction?transaction=${encodeURIComponent(transaction)}${back != null && back.length > 0 ? '&back=' + encodeURIComponent(back) : ''}`;
+function toApprovePath(transaction: string, back?: string): string {
+  return `/approve?transaction=${encodeURIComponent(transaction)}${back != null && back.length > 0 ? '&back=' + encodeURIComponent(back) : ''}`;
 }
 function toFeeQuantity(value: any): BigNumber {
   if (BigNumber.isBigNumber(value))
@@ -129,13 +129,13 @@ export function PayDialog(props: { open: boolean, onOpenChange: (open: boolean) 
           assetData = [];
         }
 
-        if (assetData.findIndex((x) => new AssetId(x.asset.id).chain == 'TAN') == -1) {
+        if (assetData.findIndex((x) => new AssetId(x.asset.id).chain == Chain.policy.TOKEN_NAME) == -1) {
           assetData = [{ asset: new AssetId(), balance: new BigNumber(0), reserve: new BigNumber(0), supply: new BigNumber(0) }, ...assetData];
         }
 
         const next = assetData.map((x) => ({ ...x, contractAddress: Whitelist.contractAddressOf(x.asset) }));
         setAssets(next);
-        const preferred = next.findIndex((x) => new AssetId(x.asset.id).chain == 'TAN');
+        const preferred = next.findIndex((x) => new AssetId(x.asset.id).chain == Chain.policy.TOKEN_NAME);
         setAsset(preferred);
       } catch {
         setAssets([{ asset: new AssetId(), balance: new BigNumber(0), reserve: new BigNumber(0), supply: new BigNumber(0), contractAddress: undefined }]);
@@ -152,7 +152,7 @@ export function PayDialog(props: { open: boolean, onOpenChange: (open: boolean) 
     try {
       const transaction = NativeBuilder.transfer(new AssetId(payAsset.asset.id), to);
       props.onOpenChange(false);
-      navigate(toInteractionPath(transaction, props.back));
+      navigate(toApprovePath(transaction, props.back));
     } catch (exception) {
       AlertBox.open(AlertType.Error, (exception as Error).message);
     }
@@ -166,7 +166,7 @@ export function PayDialog(props: { open: boolean, onOpenChange: (open: boolean) 
             <span>Transfer{ props.initialAddress != null && props.initialAddress.length > 0 ? <> <span className="mono" style={{ fontWeight: 600 }}>{ UiUtil.toAddress(props.initialAddress, 6) }</span></> : null }</span>
             <button type="button" style={{ marginLeft: 'auto', background: 'none', border: 0, padding: 0, font: 'inherit', color: 'var(--info)', cursor: 'pointer' }} onClick={() => {
               props.onOpenChange(false);
-              navigate('/interaction?back=' + encodeURIComponent(props.back != null && props.back.length > 0 ? props.back : '/account'));
+              navigate('/approve?back=' + encodeURIComponent(props.back != null && props.back.length > 0 ? props.back : '/account'));
             }}>Custom transaction</button>
           </Flex>
         </Dialog.Title>
@@ -249,7 +249,7 @@ export function SetupDialog(props: { open: boolean, onOpenChange: (open: boolean
   const [attestations, setAttestations] = useState<{ asset: AssetId, stake: string, unlock: boolean, minFee: string }[]>([]);
   const [bridges, setBridges] = useState<{ asset: AssetId, securityLevel: string, feeRate: string }[]>([]);
   const [migrations, setMigrations] = useState<{ broadcastHash: string, participant: string }[]>([]);
-  const chains = useMemo(() => (props.blockchains || []).filter((x) => x.chain != null && x.chain != 'TAN'), [props.blockchains]);
+  const chains = useMemo(() => (props.blockchains || []).filter((x) => x.chain != null && x.chain != Chain.policy.TOKEN_NAME), [props.blockchains]);
   const attestationReservations = useMemo(() => new Set(attestations.map((x) => x.asset.chain || '')), [attestations]);
   const bridgeReservations = useMemo(() => new Set(bridges.map((x) => x.asset.chain || '')), [bridges]);
   const error = useMemo((): string | null => {
@@ -343,7 +343,7 @@ export function SetupDialog(props: { open: boolean, onOpenChange: (open: boolean
 
       reset();
       props.onOpenChange(false);
-      navigate(toInteractionPath(transaction, props.back));
+      navigate(toApprovePath(transaction, props.back));
     } catch (exception) {
       AlertBox.open(AlertType.Error, (exception as Error).message);
     }
@@ -568,7 +568,7 @@ export function RouteSenderDialog(props: { open: boolean, onOpenChange: (open: b
     try {
       const transaction = NativeBuilder.route(new AssetId(props.asset.id), props.bridgeHash, address);
       props.onOpenChange(false);
-      navigate(toInteractionPath(transaction, props.back));
+      navigate(toApprovePath(transaction, props.back));
     } catch (exception) {
       AlertBox.open(AlertType.Error, (exception as Error).message);
     }
@@ -700,7 +700,7 @@ export function WithdrawDialog(props: { open: boolean, onOpenChange: (open: bool
       }
       const transaction = NativeBuilder.withdraw(new AssetId(props.asset.id), props.vault, address.trim(), value.trim(), activeQuote);
       props.onOpenChange(false);
-      navigate(toInteractionPath(transaction, props.back));
+      navigate(toApprovePath(transaction, props.back));
     } catch (exception) {
       AlertBox.open(AlertType.Error, (exception as Error).message);
     }

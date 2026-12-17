@@ -1,7 +1,7 @@
 import { mdiClose, mdiContentCopy } from "@mdi/js";
 import { Box, Flex, Select } from "@radix-ui/themes";
 import { UiUtil } from "tangentsdk/ui";
-import type { AssetId } from "tangentsdk/algorithm";
+import { Chain, type AssetId } from "tangentsdk/algorithm";
 import { useMemo, useState } from "react";
 import { AlertBox, AlertType } from "./alert";
 import { AssetImage } from "./asset-image";
@@ -100,10 +100,8 @@ export function toAddressVariant(network: string | null, address: string): strin
     }
     case 'ZEC':
       return address.startsWith('t1') ? 'P2PKH' : 'P2UPKH';
-    case 'TAN':
-      return 'P2PKH';
     default:
-      return 'P2A';
+      return network == Chain.policy.TOKEN_NAME ? 'P2PKH' : 'P2A';
   }
 }
 export function toTextAddress(pair: any, policy?: string): string {

@@ -731,9 +731,23 @@ button.btn-brand:disabled, button.btn-ghost:disabled {
 }
 
 .page-title {
+  margin: 0;
   font-size: 26px;
   font-weight: 800;
   letter-spacing: -0.025em;
+}
+
+.page-h1-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .page-sub {
@@ -1320,6 +1334,12 @@ button.asset-row.clickable:hover {
   overflow: hidden;
 }
 
+.token-picker .search {
+  height: auto;
+  flex: none;
+  padding: 16px;
+}
+
 .picker-list {
   flex: 1;
   min-height: 0;
@@ -1728,7 +1748,7 @@ button.btn-cta.rt-Button {
   padding-inline: 10px;
 }
 
-.app-shell:has(.term-grid) {
+.app-shell:has([data-active] .term-grid) {
   max-width: none;
 }
 

@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams, Link } from "react-router";
 import { mdiAlertCircleOutline, mdiBankOutline, mdiDatabaseOutline, mdiOpenInNew, mdiRefresh } from "@mdi/js";
 import { useCallback, useEffect, useState, useMemo, useRef } from "react";
 import { AlertBox, AlertType } from "../components/alert";
-import { AppData, useSsrPageMeta, type SsrPage } from "../core/app";
+import { AppData, usePageTitle, useSsrPageMeta, type SsrPage } from "../core/app";
 import { tipNumber } from "../core/utils";
 import { RPC, EventResolver, SummaryState } from "tangentsdk/rpc";
 import { AssetId, Chain } from "tangentsdk/algorithm";
@@ -18,12 +18,19 @@ import { TransactionView } from "../components/transaction";
 import type { ActivityEntry, BalanceRecord, PreattestationRecord, RewardRecord } from "../core/types";
 import { AppStorage, StorageField } from "../core/storage";
 import WalletHead from "../components/wallet-head";
+
 import WalletGate from "../components/gate";
 import { PayDialog, SetupDialog } from "../components/builder";
 import BigNumber from "bignumber.js";
 import InfiniteScroll from 'react-infinite-scroll-component';
 import Icon from "../components/icon";
 import Vault from "../components/vault";
+
+function accountTitle(owner: string, view: string | null, hasAccount: boolean): string {
+  if (owner.length < 1)
+    return hasAccount ? 'Wallet' : 'Set up wallet';
+  return (view == 'address' ? 'Address of ' : view == 'data' ? 'Data of ' : 'Balance of ') + UiUtil.toAddress(owner, 12);
+}
 
 const TRANSACTION_COUNT = 16;
 
@@ -121,7 +128,7 @@ export default function AccountPage() {
     const target = assets.find((x) => x.asset.id == new AssetId().id);
     const money = UiUtil.toMoney(target ? target.asset : new AssetId(), target ? target.supply : new BigNumber(0));
     const index = money.lastIndexOf(' ');
-    return index > 0 ? [money.substring(0, index), money.substring(index + 1)] : [money, 'TAN'];
+    return index > 0 ? [money.substring(0, index), money.substring(index + 1)] : [money, Chain.policy.TOKEN_NAME];
   }, [assets]);
   const dayGroups = useMemo((): { day: number, label: string, entries: ActivityEntry[] }[] => {
     const groups: { day: number, label: string, entries: ActivityEntry[] }[] = [];
@@ -289,9 +296,7 @@ export default function AccountPage() {
     }
     await Promise.all(tasks);
   }, [ownerAddress, control]);
-  useEffect(() => {
-    AppData.setTitle(ownerAddress.length < 1 ? (AppData.isWalletExists() ? 'Wallet' : 'Set up wallet') : (control == 'address' ? 'Address of ' : control == 'storage' ? 'Data of ' : 'Balance of ') + UiUtil.toAddress(ownerAddress, 12));
-  }, [control, ownerAddress]);
+  usePageTitle(accountTitle(ownerAddress, search.get('view'), AppData.getWalletAddress() != null));
   useEffect(() => {
     setControl(search.get('view') == 'address' ? 'address' : search.get('view') == 'data' ? 'storage' : 'balance');
   }, [search]);
@@ -392,7 +397,7 @@ export default function AccountPage() {
   const assetContext = (item: BalanceRecord): string => {
     if (item.asset.id == new AssetId().id)
       return 'Network token';
-    if (item.asset.chain == 'TAN')
+    if (item.asset.chain == Chain.policy.TOKEN_NAME)
       return 'Token · ' + (item.contractAddress != null && !Whitelist.fake(item.asset, item.contractAddress) ? 'verified' : 'unverified');
     return item.asset.chain + (item.asset.token ? ' ' + UiUtil.toAssetSymbol(item.asset) : '') + ' · ' + (item.contractAddress != null && !Whitelist.fake(item.asset, item.contractAddress) ? 'verified' : 'bridged');
   };
@@ -407,6 +412,7 @@ export default function AccountPage() {
 
   return (
     <Box>
+      <h1 className="page-h1-sr">{ownerAddress.length > 0 ? 'Account balance on Tangent' : 'Tangent wallet account'}</h1>
       <WalletHead address={ownerAddress} self={self} search="explorer" onVerifiedChange={setVerifiedAssetsOnly} />
 
       {
@@ -434,7 +440,7 @@ export default function AccountPage() {
               </div>
               <div style={{ marginTop: 12, display: 'flex', gap: 10 }}>
                 <Button className="btn-soft" style={{ flex: 1 }} onClick={() => setNonce((prev) => prev + 1)}><Icon path={mdiRefresh} size={0.85}></Icon>Retry now</Button>
-                <Button className="btn-soft" style={{ flex: 1 }} onClick={() => navigate('/configure')}>Change RPC</Button>
+                <Button className="btn-soft" style={{ flex: 1 }} onClick={() => navigate('/settings')}>Change RPC</Button>
               </div>
             </>
           }
@@ -513,7 +519,7 @@ export default function AccountPage() {
                   <div className="empty">
                     <div className="art"><Icon path={mdiBankOutline} size={1.75}></Icon></div>
                     <h4>{ self ? 'Your wallet is ready' : 'Nothing here yet' }</h4>
-                    <p>{ self ? 'Receive TAN from a friend or bridge in from another network to get started.' : 'This account has no non-zero asset balances.' }</p>
+                    <p>{ self ? `Receive ${Chain.policy.TOKEN_NAME} from a friend or bridge in from another network to get started.` : 'This account has no non-zero asset balances.' }</p>
                   </div>
                 </Card>
               }
@@ -593,7 +599,7 @@ export default function AccountPage() {
                           </div>
                         ) :
                         <div className="dl-row">
-                          <span className="dl-k">TAN locked reward</span>
+                          <span className="dl-k">{Chain.policy.TOKEN_NAME} locked reward</span>
                           <span className="dl-v num">—</span>
                         </div>
                       }
@@ -729,13 +735,13 @@ export async function loadAccountData(owner: string): Promise<Record<string, unk
 
 export const ssr: SsrPage = {
   load(params) {
-    const owner = params.id || '';
+    const owner = params.id || AppData.getWalletAddress() || '';
     return owner.length > 0 ? loadAccountData(owner) : Promise.resolve(null);
   },
-  meta(params, data) {
+  meta(params, data, query) {
     const owner = params.id ?? '';
     if (owner.length == 0)
-      return useSsrPageMeta({ title: 'Account', description: 'Your Tangent wallet account: balances, addresses and on-chain activity. Create or restore a wallet to get started.', robots: 'noindex,nofollow' });
+      return useSsrPageMeta({ title: accountTitle('', query != null ? query.get('view') : null, AppData.getWalletAddress() != null), description: 'Your Tangent wallet account: balances, addresses and on-chain activity. Create or restore a wallet to get started.', robots: 'noindex,nofollow', canonical: null });
     if (data == null)
       return useSsrPageMeta({ title: 'Address Not Found', description: 'The requested address is invalid on the Tangent blockchain.', robots: 'noindex,nofollow', notFound: true, canonical: null });
 
@@ -749,7 +755,7 @@ export const ssr: SsrPage = {
       ? `${UiUtil.toMoney(new AssetId(native.asset.id), native.supply)}${otherCount > 0 ? ` and ${otherCount} other token${otherCount > 1 ? 's' : ''}` : ''}`
       : count > 0 ? `${count} token${count > 1 ? 's' : ''}` : null;
     return useSsrPageMeta({
-      title: 'Address ' + UiUtil.toAddress(owner, 12),
+      title: accountTitle(owner, query != null ? query.get('view') : null, true),
       titleAccent: 'Address',
       description: `${owner} on the Tangent blockchain: ${UiUtil.toCount('asset', count)} in balances, full transaction history, associated addresses and validator data.`,
       canonical: '/account/' + owner,

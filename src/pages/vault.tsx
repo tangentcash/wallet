@@ -1,25 +1,18 @@
 import { Box } from "@radix-ui/themes";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
-import { AssetId } from "tangentsdk/algorithm";
+import { AssetId, Chain } from "tangentsdk/algorithm";
 import { RPC } from "tangentsdk/rpc";
 import { useEffectAsync } from "../core/react";
-import { AppData, useSsrPageMeta, type SsrPage } from "../core/app";
+import { AppData, usePageTitle, useSsrPageMeta, type SsrPage } from "../core/app";
+import { parseAssetRef } from "../core/utils";
 import WalletHead from "../components/wallet-head";
 import WalletGate from "../components/gate";
 import Vault from "../components/vault";
 
 function parseAsset(search: URLSearchParams): AssetId | null {
-  const raw = (search.get('asset') || '').trim();
-  if (raw.length == 0)
-    return null;
-
-  try {
-    const candidate = new AssetId(raw);
-    return candidate.id != '0x0' && candidate.isValid() && candidate.chain != null && candidate.chain.length > 0 ? candidate : null;
-  } catch {
-    return null;
-  }
+  const asset = parseAssetRef(search.get('asset'));
+  return asset != null && asset.id != '0x0' && asset.chain != null && asset.chain.length > 0 ? asset : null;
 }
 function titleOf(address: string, asset: AssetId | null, mode: 'in' | 'out'): (string | null)[] {
   if (address.length == 0 || asset == null)
@@ -39,9 +32,7 @@ export default function VaultPage() {
   const vaultSsr = AppData.ssr != null && 'bridges' in AppData.ssr && 'witnessAccounts' in AppData.ssr && AppData.ssrPath == location.pathname + location.search ? AppData.ssr : null;
   const [blockchains, setBlockchains] = useState<unknown[]>(() => vaultSsr != null && Array.isArray(vaultSsr.blockchains) ? vaultSsr.blockchains as unknown[] : []);
   const [balances, setBalances] = useState<unknown[]>(() => vaultSsr != null && Array.isArray(vaultSsr.balances) ? vaultSsr.balances as unknown[] : []);
-  useEffect(() => {
-    AppData.setTitle(...titleOf(ownerAddress, asset, mode).filter((x) => x != null));
-  }, [ownerAddress, asset?.id, mode]);
+  usePageTitle(...titleOf(ownerAddress, asset, mode));
   const onStateChange = useCallback((state: { mode?: 'in' | 'out', assetId?: string | null }) => {
     setSearch((prev) => {
       const next = new URLSearchParams(prev);
@@ -101,7 +92,7 @@ export const ssr: SsrPage = {
     const [blockchains, balances, bridges, witnessAccounts] = await Promise.all([
       RPC.getBlockchains().catch(() => null),
       account.length > 0 ? RPC.fetchAll((offset, count) => RPC.getAccountBalances(account, offset, count)).catch(() => null) : Promise.resolve(null),
-      chain != null && chain != 'TAN' ? (async (): Promise<unknown[] | null> => {
+      chain != null && chain != Chain.policy.TOKEN_NAME ? (async (): Promise<unknown[] | null> => {
         try {
           const best = await RPC.fetchAll((offset, count) => RPC.getBestBridgeInstancesByBalance(asset!, offset, count));
           if (Array.isArray(best) && best.length > 0)
@@ -129,6 +120,6 @@ export const ssr: SsrPage = {
     const description = asset != null
       ? `${mode == 'out' ? `Send ${asset.token ?? asset.chain} from` : `Receive ${asset.token ?? asset.chain} on ${asset.chain} into`} your Tangent account via the cross-chain vault.`
       : 'Cross-chain vault deposits and withdrawals for your Tangent account.';
-    return useSsrPageMeta({ title: parts.filter((x) => x != null).join(' · '), description, robots: 'noindex,nofollow' });
+    return useSsrPageMeta({ title: parts.filter((x) => x != null).join(' · '), description, robots: 'noindex,nofollow', canonical: null });
   }
 };

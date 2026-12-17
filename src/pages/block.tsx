@@ -7,7 +7,7 @@ import { AlertBox, AlertType } from "../components/alert";
 import { UiUtil, lerp } from "tangentsdk/ui";
 import { AssetId, Chain } from "tangentsdk/algorithm";
 import { RPC } from "tangentsdk/rpc";
-import { AppData, useSsrPageMeta, type SsrPage } from "../core/app";
+import { AppData, usePageTitle, useSsrPageMeta, type SsrPage } from "../core/app";
 import { tipNumber } from "../core/utils";
 import Icon from "../components/icon";
 import BigNumber from "bignumber.js";
@@ -106,9 +106,7 @@ export default function BlockPage() {
     await fetchBlock();
     setLoading(false);
   }, [fetchBlock]);
-  useEffect(() => {
-    AppData.setTitle('Block #' + (block != null ? block.number.toString() : params.id), block != null && block.transaction_count != null ? UiUtil.toCount('transaction', block.transaction_count) : null);
-  }, [block, params.id]);
+  usePageTitle('Block #' + (block != null ? block.number.toString() : params.id));
   useEffect(() => {
     return () => {
       if (timeoutId != null) {
@@ -338,6 +336,7 @@ export const ssr: SsrPage = {
       title: 'Block #' + number,
       description: `Block #${number} on the Tangent blockchain${count != null ? ` containing ${UiUtil.toCount('transaction', count)}` : ''}. View the block hash, transactions and confirmations on Tangent.`,
       canonical: '/block/' + number,
+      robots: 'noindex',
       image: typeof block.hash == 'string' ? [{ label: 'Block hash', value: UiUtil.toAddress(block.hash) }] : null
     });
   }

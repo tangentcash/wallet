@@ -1,6 +1,6 @@
 import { Box, SegmentedControl, TextField, Tooltip } from "@radix-ui/themes";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { AppData, useSsrPageMeta, type SsrPage } from "../../core/app";
+import { AppData, usePageTitle, breadcrumbJsonLd, useSsrPageMeta, type SsrPage } from "../../core/app";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Exchange, AccountTier, AggregatedLevel, AggregatedLog, AggregatedPair, Order, OrderCondition, OrderSide, Balance, Pool, Cursor, ExchangeField } from "../../core/exchange";
 import { useEffectAsync, useDebouncedEventTick } from "../../core/react";
@@ -8,7 +8,7 @@ import { CrosshairMode, PriceScaleMode } from "lightweight-charts";
 import { mdiAlert, mdiArrowDownBold, mdiArrowUpBold, mdiChartTimelineVariant, mdiCheckDecagram, mdiLayersMinus, mdiLayersPlus, mdiListBoxOutline } from "@mdi/js";
 import Icon from "../../components/icon";
 import { AlertBox, AlertType } from "../../components/alert";
-import { AssetId, LiquidityPool } from "tangentsdk/algorithm";
+import { AssetId, Chain, LiquidityPool } from "tangentsdk/algorithm";
 import { Whitelist } from "tangentsdk/whitelist";
 import { UiUtil } from "tangentsdk/ui";
 import { AppStorage } from "../../core/storage";
@@ -22,7 +22,7 @@ import BigNumber from "bignumber.js";
 import OrderView from "../../components/exchange/order";
 import Clock from "../../components/exchange/clock";
 import { Assetlist } from "tangentsdk/assetlist";
-import { toFancyMoney, toFancyValue } from "../../core/utils";
+import { toFancyMoney, toFancyValue, parseAssetRef, assetHandleToString } from "../../core/utils";
 
 type AggregatedGroupedLevel = {
   ids: number[],
@@ -210,7 +210,7 @@ function ObHeroTitle(props: {
             <AssetImage asset={props.pair.secondaryAsset} size="1" iconSize="15px" style={{ position: 'absolute', bottom: -2, right: -2, border: '2px solid var(--bg)', borderRadius: '50%' }}></AssetImage>
           </span>
         }
-        { props.pair?.secondaryAsset != null && props.pair.secondaryAsset.chain != 'TAN' && props.pair.primaryAsset?.chain == 'TAN' ?
+        { props.pair?.secondaryAsset != null && props.pair.secondaryAsset.chain != Chain.policy.TOKEN_NAME && props.pair.primaryAsset?.chain == Chain.policy.TOKEN_NAME ?
           <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>Inv.<AssetName asset={props.pair.secondaryAsset} size="4" weight="bold" tokenOnly style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden' }}></AssetName></div> :
           <div style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden' }}><AssetName asset={props.pair?.primaryAsset || undefined} size="4" weight="bold" tokenOnly style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden' }}></AssetName>{ props.pair != null && props.pair.secondaryBase == null && props.pair.secondaryAsset ? ' in ' + (props.pair.secondaryAsset.token || props.pair.secondaryAsset.chain) : '' }</div> }
       </div>
@@ -291,20 +291,18 @@ export default function OrderbookPage() {
     showPrimary: true
   });
   const orderbook = useMemo(() => {
-    if (!params.orderbook)
+    const primary = parseAssetRef(params.primary);
+    const secondary = parseAssetRef(params.secondary);
+    if (primary == null || secondary == null)
       return null;
-    
-    Exchange.setOrderbook(params.orderbook);
-    return Exchange.fromOrderbookQuery(params.orderbook);
+
+    Exchange.setOrderbook(Exchange.toOrderbookSlug(primary, secondary));
+    return { primaryAsset: primary, secondaryAsset: secondary };
   }, [params]);
-  useEffect(() => {
-    const close = pair?.price.close || null;
-    const price = close != null && close.gt(0) ? (close.gte(100) ? close.toFixed(2) : close.gte(1) ? close.toFixed(4) : toFancyValue(null, close, false, true)) + (pair?.secondaryAsset != null ? ' ' + UiUtil.toAssetSymbol(pair.secondaryAsset) : '') : null;
-    AppData.setTitle(pair?.primaryAsset != null && pair.secondaryAsset != null ? UiUtil.toAssetSymbol(pair.primaryAsset) + '/' + UiUtil.toAssetSymbol(pair.secondaryAsset) + (price != null ? ' ' + price : '') : 'Orderbook');
-  }, [orderbook, pair]);
+  usePageTitle(pair?.primaryAsset != null && pair.secondaryAsset != null ? UiUtil.toAssetSymbol(pair.primaryAsset) + '/' + UiUtil.toAssetSymbol(pair.secondaryAsset) + ' Orderbook' : 'Orderbook');
   const makerPath = useMemo(() => {
-    return params.orderbook ? pathOfMaker(params.orderbook) : undefined;
-  }, [params]);
+    return orderbook != null && orderbook.primaryAsset != null && orderbook.secondaryAsset != null ? pathOfMaker(Exchange.toOrderbookSlug(orderbook.primaryAsset, orderbook.secondaryAsset)) : undefined;
+  }, [orderbook]);
   const viewLevels = useMemo(() => reversed
     ? { ask: invertLevels(levels.bid), bid: invertLevels(levels.ask) }
     : levels, [reversed, levels]);
@@ -385,11 +383,11 @@ export default function OrderbookPage() {
   const updateSeriesOptions = useCallback((change: (prev: any) => any) => {
     setSeriesOptions(prev => {
       const result = change(prev);
-      if (typeof params.orderbook == 'string' && params.orderbook.length > 0)
+      if (orderbook != null && orderbook.primaryAsset != null && orderbook.secondaryAsset != null)
         AppStorage.set(ExchangeField.OrderbookData, result);
       return result;
     });
-  }, [params]);
+  }, [orderbook]);
   const updateIncomingTrades = useCallback((trades: AggregatedLog[]) => {
     setIncomingTrades([]);
     if (trades.length > 0) {
@@ -536,20 +534,7 @@ export default function OrderbookPage() {
       navigate('/markets');
     }
   }, [orderbook]);
-  const levelTick = useDebouncedEventTick('update:level', 3000, (event: any) => {
-    const data = event?.detail || null;
-    if (data == null)
-      return true;
-    if (data.pairId != null)
-      return pair != null && new BigNumber(data.pairId).eq(pair.id);
-    if (data.primaryAsset != null && data.secondaryAsset != null) {
-      const realPrimary = reversed ? pair?.secondaryAsset : pair?.primaryAsset;
-      const realSecondary = reversed ? pair?.primaryAsset : pair?.secondaryAsset;
-      return (data.primaryAsset.id == realPrimary?.id && data.secondaryAsset.id == realSecondary?.id)
-        || (data.primaryAsset.id == realSecondary?.id && data.secondaryAsset.id == realPrimary?.id);
-    }
-    return true;
-  });
+  const levelTick = useDebouncedEventTick('update:level', 3000);
   const levelsSeq = useRef(0);
   const levelsPairId = pair?.id.toString() || null;
   useEffectAsync(async () => {
@@ -837,6 +822,7 @@ export default function OrderbookPage() {
   const vTab = AppData.isSSR() ? 'book' : mobile ? tab : (tab == 'info' ? 'maker' : tab);
   return (
     <Box width="100%" mx="auto" className={mobile ? undefined : 'term-grid'}>
+      <h1 className="page-h1-sr">{pair?.primaryAsset != null && pair.secondaryAsset != null ? UiUtil.toAssetSymbol(pair.primaryAsset) + '/' + UiUtil.toAssetSymbol(pair.secondaryAsset) + ' orderbook' : 'Orderbook'}</h1>
       {
         mobile &&
         <ObHeroTitle store={scrubStore} pair={pair}></ObHeroTitle>
@@ -917,14 +903,15 @@ export default function OrderbookPage() {
 
 export const ssr: SsrPage = {
   async load(params) {
-    const orderbook = Exchange.fromOrderbookQuery(params.orderbook || '');
-    if (orderbook?.primaryAsset == null || orderbook.secondaryAsset == null)
+    const primary = parseAssetRef(params.primary);
+    const secondary = parseAssetRef(params.secondary);
+    if (primary == null || secondary == null)
       return null;
     Exchange.quiet = true;
-    let pair = await Exchange.marketPair(orderbook.primaryAsset, orderbook.secondaryAsset, false).catch(() => null);
+    let pair = await Exchange.marketPair(primary, secondary, false).catch(() => null);
     let inverted = false;
     if (pair == null) {
-      pair = await Exchange.marketPair(orderbook.secondaryAsset, orderbook.primaryAsset, false).catch(() => null);
+      pair = await Exchange.marketPair(secondary, primary, false).catch(() => null);
       inverted = pair != null;
     }
     Exchange.quiet = false;
@@ -942,7 +929,7 @@ export const ssr: SsrPage = {
       exchange: Exchange.snapshot()
     };
   },
-  meta(params, data) {
+  meta(_params, data) {
     const rawPair = data?.pair;
     const pair = rawPair != null && typeof rawPair == 'object'
       ? rawPair as AggregatedPair
@@ -961,7 +948,12 @@ export const ssr: SsrPage = {
     return useSsrPageMeta({
       title: symbol + ' Orderbook',
       description: `Trade ${symbol} on the Tangent decentralized exchange: live order book, depth chart, trade history and instant swaps. Non-custodial, no KYC.`,
-      canonical: '/market/' + params.orderbook,
+      canonical: '/market/' + assetHandleToString(pair.primaryAsset) + '/' + assetHandleToString(pair.secondaryAsset),
+      jsonLd: breadcrumbJsonLd([
+        { name: 'Home', path: '/' },
+        { name: 'Markets', path: '/markets' },
+        { name: symbol, path: '/market/' + assetHandleToString(pair.primaryAsset) + '/' + assetHandleToString(pair.secondaryAsset) }
+      ]),
       image: stats.length > 0 ? stats : null
     });
   }

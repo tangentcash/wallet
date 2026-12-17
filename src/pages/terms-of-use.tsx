@@ -1,11 +1,8 @@
 import { Box, Heading, Separator, Text } from "@radix-ui/themes";
-import { useEffect } from "react";
-import { AppData, useSsrPageMeta, type SsrPage } from "../core/app";
+import { usePageTitle, useSsrPageMeta, type SsrPage } from "../core/app";
 
 export default function TermsOfUsePage() {
-  useEffect(() => {
-    AppData.setTitle('Terms of use');
-  }, []);
+  usePageTitle('Terms of Use');
   return (
     <Box>
       <div className="card">

@@ -1,13 +1,10 @@
 import { mdiListStatus } from "@mdi/js";
 import { Box, Callout, Flex, Heading, Text } from "@radix-ui/themes";
 import Icon from "../components/icon";
-import { useEffect } from "react";
-import { AppData, useSsrPageMeta, type SsrPage } from "../core/app";
+import { usePageTitle, useSsrPageMeta, type SsrPage } from "../core/app";
 
 export default function HypePage() {
-  useEffect(() => {
-    AppData.setTitle('Page not found');
-  }, []);
+  usePageTitle('Page Not Found');
   return (
     <Box>
       <Flex align="center" justify="center" mb="3" gap="2">

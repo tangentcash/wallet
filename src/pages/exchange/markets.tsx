@@ -1,7 +1,7 @@
 import { Box, Button, Dialog, Flex, SegmentedControl, Select, Spinner, Text, TextField, Tooltip } from "@radix-ui/themes";
 import { mdiArrowLeft, mdiArrowRight, mdiBankOutline, mdiChartTimelineVariant, mdiChevronDown, mdiLockOutline, mdiListBoxOutline, mdiPlus, mdiRefresh, mdiSwapVertical, mdiWalletOutline } from "@mdi/js";
 import Icon from "../../components/icon";
-import { AssetId, ByteUtil } from "tangentsdk/algorithm";
+import { AssetId, ByteUtil, Chain } from "tangentsdk/algorithm";
 import { UiUtil } from 'tangentsdk/ui';
 import { Whitelist } from 'tangentsdk/whitelist';
 import { Assetlist } from 'tangentsdk/assetlist';
@@ -9,10 +9,10 @@ import { TextUtil } from 'tangentsdk/text';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Exchange, Balance, Order, Pool, Cursor, AggregatedPair, OrderSide, RouterPath, PolyAsset, PseudoDelegatedPool, DelegatedPool, ExchangeField } from "../../core/exchange";
 import { useEffectAsync, useDebouncedEventTick } from "../../core/react";
-import { AppData, useSsrPageMeta, type SsrPage } from "../../core/app";
+import { AppData, usePageTitle, useSsrPageMeta, type SsrPage } from "../../core/app";
 import { mdiMagnify } from "@mdi/js";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { BookingUI } from "./swaps";
+import { BookingUI } from "./swap";
 import { ViewLinks } from "../../components/view-links";
 import { AppStorage } from "../../core/storage";
 import { AlertBox, AlertType } from "../../components/alert";
@@ -25,7 +25,17 @@ import OrderView from "../../components/exchange/order";
 import InfiniteScroll from "react-infinite-scroll-component";
 import AssetSelector from "../../components/exchange/selector";
 import WalletHead from "../../components/wallet-head";
-import { toFancyMoney, toChainAssetSymbol, toFancyMoneyChain } from "../../core/utils";
+import { toFancyMoney, toChainAssetSymbol, toFancyMoneyChain, assetHandleParam, parseAssetRef, assetHandleToString } from "../../core/utils";
+
+function marketsTitle(tab: 'trade' | 'swap' | 'earn' | 'wallet', viewer: string, historic: string | null, pair: { primary: AssetId | null, secondary: AssetId | null } | null, baseAddress: string | null): string {
+  if (tab == 'swap')
+    return pair?.primary != null ? 'Swap ' + UiUtil.toAssetSymbol(pair.primary) + ' → ' + (pair.secondary != null ? UiUtil.toAssetSymbol(pair.secondary) : '?') : 'DEX Markets — All Trading Pairs';
+  if (tab == 'earn')
+    return viewer == 'pools' ? 'Liquidity pools' : 'Delegated liquidity';
+  if (tab == 'wallet')
+    return (historic != null ? (historic == 'orders' ? 'Order history' : historic == 'pools' ? 'Pool history' : 'Vault history') : 'Balance') + (baseAddress != null ? ' of ' + UiUtil.toAddress(baseAddress, 12) : '');
+  return 'DEX Markets — All Trading Pairs';
+}
 
 type SwapState = {
   amountIn: string,
@@ -43,7 +53,7 @@ type CachedBalance = Balance & {
 
 let swapPathTimeoutId: number | null = null;
 let portfolioSyncTimeoutId: number | null = null;
-let toAssetSymbol = (asset: AssetId): string => asset.chain == 'TAN' && asset.token ? (asset.token || '') : ((asset.token || '') + (asset.chain || ''));
+let toAssetSymbol = (asset: AssetId): string => asset.chain == Chain.policy.TOKEN_NAME && asset.token ? (asset.token || '') : ((asset.token || '') + (asset.chain || ''));
 let processMarketPairs = (data: AggregatedPair[]) => (data || []).map((x) => ({
   pair: x,
   whitelisted: !!Whitelist.contractAddressOf(x.primaryAsset) && !!Whitelist.contractAddressOf(x.secondaryAsset),
@@ -71,14 +81,25 @@ let toEquityAssets = (assets: Balance[], todayProfits: boolean) => {
   };
 };
 let approxEq = (a: BigNumber, b: BigNumber) => a.lte(b.multipliedBy(1.005)) && a.gte(b.multipliedBy(0.995));
-let toMarketExplorerType = (viewer: string): 'pairs' | 'router' | 'pools' | 'delegated-pools' => {
-  if (viewer == 'market-router')
-    return 'router';
-  if (viewer == 'market-pools')
-    return 'pools';
-  if (viewer == 'market-delegated-pools')
-    return 'delegated-pools';
-  return 'pairs';
+type MarketView = 'pairs' | 'router' | 'atomic-router' | 'pools' | 'delegated-pools' | 'wallet';
+type MarketSwapQuery = { amountIn: string, slippage: string };
+let toSlippageUiValue = (value: string | null): string | null => {
+  if (value == null || !/^\d*\.?\d+$/.test(value))
+    return null;
+  const fraction = new BigNumber(value);
+  if (!fraction.isFinite() || fraction.lt(0) || fraction.gt(1))
+    return null;
+  return fraction.multipliedBy(100).toFixed(2) + '%';
+};
+let fromSlippageUiValue = (value: string | null | undefined): string | null => {
+  const fraction = TextUtil.toNumericValueOrPercent(value || '').relative;
+  return fraction != null && fraction.isFinite() && fraction.gte(0) && fraction.lte(1) ? fraction.toFixed() : null;
+};
+let toAmountQueryValue = (value: string | null | undefined): string | null => {
+  if (value == null || value.length == 0 || value.indexOf('%') != -1)
+    return null;
+  const amount = new BigNumber(value);
+  return amount.isFinite() && amount.gt(0) ? amount.toFixed() : null;
 };
 
 function loadMockPairs(): MockPairEntry[] {
@@ -371,6 +392,8 @@ function WalletNavigator(props: {
   const [assets, setAssets] = useState<CachedBalance[]>((props.initialAssets ?? []).map((x) => ({ ...x, cached: false })));
   const [loading, setLoading] = useState<boolean>(false);
   const [sync, setSync] = useState(0);
+  const [tipTick, setTipTick] = useState(0);
+  const lastTipTick = useRef(0);
   const beginSpin = () => {
     clearTimeout(spinTimeout.current);
     spinStart.current = Date.now();
@@ -404,12 +427,13 @@ function WalletNavigator(props: {
       props.onBalancesSettled?.();
       return;
     }
-    if (sync > 0 && lastAddress.current == address) {
+    if (sync > 0 && tipTick == lastTipTick.current && lastAddress.current == address) {
       if (props.onAssetsChange)
         props.onAssetsChange([...assets]);
       return;
     }
 
+    lastTipTick.current = tipTick;
     const addressChanged = lastAddress.current != address;
     lastAddress.current = address;
     if (address) {
@@ -444,7 +468,19 @@ function WalletNavigator(props: {
     if (lastAddress.current == address)
       props.onBalancesSettled?.();
     setSync(new Date().getTime());
-  }, [props.address, sync]);
+  }, [props.address, sync, tipTick]);
+  useEffect(() => {
+    let tipTimeout: number | undefined = undefined;
+    const refetchOnTip = () => {
+      clearTimeout(tipTimeout);
+      tipTimeout = window.setTimeout(() => setTipTick((prev) => prev + 1), 750);
+    };
+    window.addEventListener('update:chain', refetchOnTip);
+    return () => {
+      clearTimeout(tipTimeout);
+      window.removeEventListener('update:chain', refetchOnTip);
+    };
+  }, []);
   useEffect(() => {
     const updateBalances = () => {
       if (seededAt.current != 0 && Date.now() - seededAt.current < 3000)
@@ -469,7 +505,7 @@ function WalletNavigator(props: {
       setSync(new Date().getTime());
   }, [priceTick]);
   useEffect(() => {
-    const refetchEquity = () => setSync(new Date().getTime());
+    const refetchEquity = () => setSync(0);
     window.addEventListener('exchange:ready', refetchEquity);
     clearTimeout(spinTimeout.current);
     return () => window.removeEventListener('exchange:ready', refetchEquity);
@@ -539,6 +575,10 @@ function MarketRouter(props: {
   onPair?: (pair: { primary: AssetId | null, secondary: AssetId | null }) => void
   refreshKey?: number
   onAtomic?: () => any
+  initialAmountIn?: string | null
+  initialSlippage?: string | null
+  pairFromUrl?: boolean
+  onSwapChange?: (swap: MarketSwapQuery) => void
 }) {
   const assets = props.assets;
   const superMobile = typeof document != 'undefined' && document.body.clientWidth <= 400;
@@ -634,33 +674,21 @@ function MarketRouter(props: {
       return result;
     });
   }, [props.pair]);
-  const setAmount = useCallback((type: 'amount-in' | 'amount-out', value: string) => {
-    if (type == 'amount-in') {
-      const amountIn = TextUtil.toNumericValueOrPercent(value); let amountOut = '';
-      if (amountIn.relative) {
-        const assetIn = props.pair.secondary ? assets.find((x) => x.asset.id == props.pair.secondary?.id) : null;
-        amountIn.absolute = amountIn.relative.multipliedBy(assetIn?.available || new BigNumber(0));
-      }
-      if (amountIn.absolute && amountIn.absolute.gte(0) && amountIn.absolute.isFinite()) {
-        const priceIn = props.pair.primary ? Exchange.priceOf(props.pair.primary).close : null;
-        const priceOut = props.pair.secondary ? Exchange.priceOf(props.pair.secondary).close : null;
-        if (priceIn?.gt(0) && priceOut?.gt(0)) {
-          amountOut = ByteUtil.bigNumberToString(amountIn.absolute.dividedBy(priceOut.dividedBy(priceIn)));
-        }
-      }
-      updateState(prev => ({ ...prev, amountIn: value, amountOut: amountOut }));
-    } else if (type == 'amount-out') {
-      const amountOut = TextUtil.toNumericValue(value); let amountIn = '';
-      if (amountOut.gte(0) && amountOut.isFinite()) {
-        const priceIn = props.pair.primary ? Exchange.priceOf(props.pair.primary).close : null;
-        const priceOut = props.pair.secondary ? Exchange.priceOf(props.pair.secondary).close : null;
-        if (priceIn?.gt(0) && priceOut?.gt(0)) {
-          amountIn = ByteUtil.bigNumberToString(amountOut.multipliedBy(priceOut.dividedBy(priceIn)));
-        }
-      }
-      updateState(prev => ({ ...prev, amountIn: amountIn, amountOut: value }))
+  const setAmount = useCallback((value: string) => {
+    const amountIn = TextUtil.toNumericValueOrPercent(value); let amountOut = '';
+    if (amountIn.relative) {
+      const assetIn = props.pair.secondary ? assets.find((x) => x.asset.id == props.pair.secondary?.id) : null;
+      amountIn.absolute = amountIn.relative.multipliedBy(assetIn?.available || new BigNumber(0));
     }
-  }, [state, assets, props.pair]);
+    if (amountIn.absolute && amountIn.absolute.gte(0) && amountIn.absolute.isFinite()) {
+      const priceIn = props.pair.primary ? Exchange.priceOf(props.pair.primary).close : null;
+      const priceOut = props.pair.secondary ? Exchange.priceOf(props.pair.secondary).close : null;
+      if (priceIn?.gt(0) && priceOut?.gt(0)) {
+        amountOut = ByteUtil.bigNumberToString(amountIn.absolute.dividedBy(priceOut.dividedBy(priceIn)));
+      }
+    }
+    updateState(prev => ({ ...prev, amountIn: value, amountOut: amountOut }));
+  }, [assets, props.pair]);
   useEffectAsync(async () => {
     if (!props.pair.primary) {
       setPolyAssets([]);
@@ -720,18 +748,29 @@ function MarketRouter(props: {
   }, [props.pair.secondary, props.pair.primary, state.amountIn, state.slippage, assetsIn, props.refreshKey, wrapAction]);
   useEffect(() => {
     const prev = AppStorage.get(ExchangeField.PortfolioRouter);
-    if (prev != null) {
+    if (props.initialAmountIn != null || props.initialSlippage != null) {
+      setState({
+        amountIn: props.initialAmountIn ?? (prev?.amountIn || ''),
+        amountOut: '',
+        slippage: props.initialSlippage ?? (prev?.slippage || '0.50%')
+      });
+    } else if (prev != null) {
       setState({
         amountIn: prev.amountIn || '',
         amountOut: prev.amountOut || '',
         slippage: prev.slippage || ''
       });
+    }
+    if (!props.pairFromUrl && prev != null) {
       props.setPair({
         primary: prev.primary ? new AssetId(prev.primary) : null,
         secondary: prev.secondary ? new AssetId(prev.secondary) : null,
       });
     }
   }, []);
+  useEffect(() => {
+    props.onSwapChange?.({ amountIn: state.amountIn, slippage: state.slippage });
+  }, [state.amountIn, state.slippage]);
   useEffect(() => {
     setState(prev => {
       AppStorage.set(ExchangeField.PortfolioRouter, {
@@ -758,7 +797,7 @@ function MarketRouter(props: {
       <div className="swap-box">
         <div className="swap-lab"><span>Pay · any token</span><span>Balance { toFancyMoney(props.pair.primary, swapInfo.balanceIn) }</span></div>
         <div className="swap-amt">
-          <TextField.Root placeholder="0.0" type="text" value={state.amountIn} onChange={(e) => setAmount('amount-in', e.target.value)} />
+          <TextField.Root placeholder="0.0" type="text" value={state.amountIn} onChange={(e) => setAmount(e.target.value)} />
           <AssetSelector title="token" value={props.pair.primary} balances={payableBalances} onChange={(value) => props.setPair({ primary: value || null, secondary: props.pair.secondary })}>
             <button className={props.pair.primary ? 'token-select' : 'token-select dot'}>
               { props.pair.primary && <AssetImage asset={props.pair.primary} size="2" iconSize="26px"></AssetImage> }
@@ -768,10 +807,10 @@ function MarketRouter(props: {
           </AssetSelector>
         </div>
         <div className="pct-row">
-          <button className={ 'pct' + (approxEq(swapInfo.amountIn, effectiveMax.multipliedBy(0.25)) ? ' hot' : '') } onClick={() => setAmount('amount-in', ByteUtil.bigNumberToString(effectiveMax.multipliedBy(0.25)))}>25%</button>
-          <button className={ 'pct' + (approxEq(swapInfo.amountIn, effectiveMax.multipliedBy(0.50)) ? ' hot' : '') } onClick={() => setAmount('amount-in', ByteUtil.bigNumberToString(effectiveMax.multipliedBy(0.50)))}>50%</button>
-          { !superMobile && <button className={ 'pct' + (approxEq(swapInfo.amountIn, effectiveMax.multipliedBy(0.75)) ? ' hot' : '') } onClick={() => setAmount('amount-in', ByteUtil.bigNumberToString(effectiveMax.multipliedBy(0.75)))}>75%</button> }
-          <button className={ 'pct' + (approxEq(swapInfo.amountIn, effectiveMax) ? ' hot' : '') } onClick={() => setAmount('amount-in', ByteUtil.bigNumberToString(effectiveMax))}>Max</button>
+          <button className={ 'pct' + (approxEq(swapInfo.amountIn, effectiveMax.multipliedBy(0.25)) ? ' hot' : '') } onClick={() => setAmount(ByteUtil.bigNumberToString(effectiveMax.multipliedBy(0.25)))}>25%</button>
+          <button className={ 'pct' + (approxEq(swapInfo.amountIn, effectiveMax.multipliedBy(0.50)) ? ' hot' : '') } onClick={() => setAmount(ByteUtil.bigNumberToString(effectiveMax.multipliedBy(0.50)))}>50%</button>
+          { !superMobile && <button className={ 'pct' + (approxEq(swapInfo.amountIn, effectiveMax.multipliedBy(0.75)) ? ' hot' : '') } onClick={() => setAmount(ByteUtil.bigNumberToString(effectiveMax.multipliedBy(0.75)))}>75%</button> }
+          <button className={ 'pct' + (approxEq(swapInfo.amountIn, effectiveMax) ? ' hot' : '') } onClick={() => setAmount(ByteUtil.bigNumberToString(effectiveMax))}>Max</button>
         </div>
       </div>
       <div className="swap-arrow">
@@ -790,7 +829,7 @@ function MarketRouter(props: {
       <div className="swap-box">
         <div className="swap-lab"><span>Receive · any token</span><span>{ toFancyMoney(Exchange.equityAsset, swapInfo.valuationOut) }</span></div>
         <div className="swap-amt">
-          <TextField.Root placeholder="0.0" type="text" value={state.amountOut} onChange={(e) => setAmount('amount-out', e.target.value)} />
+          <TextField.Root placeholder="0.0" type="text" value={state.amountOut} readOnly aria-label="Estimated receive amount" />
           <AssetSelector title="token" value={props.pair.secondary} onChange={(value) => props.setPair({ primary: props.pair.primary, secondary: value || null })}>
             <button className={props.pair.secondary ? 'token-select' : 'token-select dot'}>
               { props.pair.secondary && <AssetImage asset={props.pair.secondary} size="2" iconSize="26px"></AssetImage> }
@@ -953,17 +992,26 @@ function MarketExplorer(props: {
   onPair?: (pair: { primary: AssetId | null, secondary: AssetId | null }) => void
   refreshKey?: number
   onAtomic?: () => any
+  initialPair?: { primary: AssetId | null, secondary: AssetId | null } | null
+  initialTerm?: string | null
+  initialAmountIn?: string | null
+  initialSlippage?: string | null
+  onTermChange?: (term: string) => void
+  onSwapChange?: (swap: MarketSwapQuery) => void
 }) {
   const [launchablePair, setLaunchablePair] = useState<AggregatedPair | null>(null);
   const [mockPairs, setMockPairs] = useState<MockPairEntry[]>(() => { const loaded = loadMockPairs(); persistMockPairs(loaded); return loaded; });
   const [pairs, setPairs] = useState<{ pair: AggregatedPair, whitelisted: boolean, cached: boolean }[]>((AppData.ssr?.pairs as AggregatedPair[] | undefined) != null ? processMarketPairs(AppData.ssr?.pairs as AggregatedPair[]) : []);
-  const [searchPair, setSearchPair] = useState<{ primary: AssetId | null, secondary: AssetId | null }>({ primary: null, secondary: null });
+  const [searchPair, setSearchPair] = useState<{ primary: AssetId | null, secondary: AssetId | null }>(() => props.initialPair ?? { primary: null, secondary: null });
   const [loading, setLoading] = useState(false);
   const [pools, setPools] = useState<Pool[]>((AppData.ssr?.pools as Pool[] | null | undefined) ?? []);
   const [delegatedPools, setDelegatedPools] = useState<PseudoDelegatedPool[]>((AppData.ssr?.delegatedPools as PseudoDelegatedPool[] | null | undefined) ?? []);
   const seededList = useRef<boolean>(props.type == 'pools' ? AppData.ssr?.pools != null : AppData.ssr?.delegatedPools != null);
   const [morePools, setMorePools] = useState(true);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(props.initialTerm ?? '');
+  useEffect(() => {
+    props.onTermChange?.(text);
+  }, [text]);
   const textFilter = useMemo(() => {
     const q = text.trim().toLowerCase().replace(/\s+/g, '');
     const slash = q.indexOf('/');
@@ -1173,7 +1221,7 @@ function MarketExplorer(props: {
           <div className="pair-list">
             {
               pairsFilter.map((item) =>
-                <Link className="pair-row fx-in" key={item.pair.id.toString() + ':' + item.pair.primaryAsset.id} to={`/market/${Exchange.toOrderbookQuery(item.pair.primaryAsset, item.pair.secondaryAsset)}`}>
+                <Link className="pair-row fx-in" key={item.pair.id.toString() + ':' + item.pair.primaryAsset.id} to={`/market/${assetHandleToString(item.pair.primaryAsset)}/${assetHandleToString(item.pair.secondaryAsset)}`}>
                   <span style={{ position: 'relative', width: 45, height: 45, flex: 'none' }}>
                     <AssetImage asset={item.pair.primaryAsset} size="3" iconSize="36px"></AssetImage>
                     <AssetImage asset={item.pair.secondaryAsset} size="1" iconSize="22px" style={{ position: 'absolute', bottom: 0, right: 0, border: '2px solid var(--card)', borderRadius: '50%' }}></AssetImage>
@@ -1181,7 +1229,7 @@ function MarketExplorer(props: {
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="asset-name" style={{ display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>
                       {
-                        item.pair.secondaryAsset.chain != 'TAN' && item.pair.primaryAsset.chain == 'TAN' ?
+                        item.pair.secondaryAsset.chain != Chain.policy.TOKEN_NAME && item.pair.primaryAsset.chain == Chain.policy.TOKEN_NAME ?
                         <>Inv.<AssetName asset={item.pair.secondaryAsset} size="3" weight="bold"></AssetName></> :
                         <><AssetName asset={item.pair.primaryAsset} size="3" weight="bold"></AssetName>{ item.pair.secondaryBase == null && ' in ' + (item.pair.secondaryAsset.token || item.pair.secondaryAsset.chain) }</>
                       }
@@ -1236,7 +1284,7 @@ function MarketExplorer(props: {
       }
       {
         props.type == 'router' && props.assets != null &&
-        <MarketRouter assets={props.assets} pair={searchPair} setPair={setSearchPair} onPair={props.onPair} refreshKey={props.refreshKey} onAtomic={props.onAtomic}></MarketRouter>
+        <MarketRouter assets={props.assets} pair={searchPair} setPair={setSearchPair} onPair={props.onPair} refreshKey={props.refreshKey} onAtomic={props.onAtomic} initialAmountIn={props.initialAmountIn} initialSlippage={props.initialSlippage} pairFromUrl={props.initialPair != null} onSwapChange={props.onSwapChange}></MarketRouter>
       }
       {
         (props.type == 'pools' || props.type == 'delegated-pools') &&
@@ -1291,17 +1339,30 @@ export default function PortfolioPage() {
   const baseAddress = params.account || ownerAddress || null;
   const readOnly = baseAddress != ownerAddress;
   const [search, setSearch] = useSearchParams();
+  const urlQuery = useRef<{ pair: { primary: AssetId | null, secondary: AssetId | null } | null, amount: string | null, slippage: string | null, term: string | null } | null>(null);
+  if (urlQuery.current == null) {
+    const view = search.get('view');
+    const primary = view == 'router' ? parseAssetRef(search.get('in')) : null;
+    const secondary = view == 'router' ? parseAssetRef(search.get('out')) : null;
+    urlQuery.current = {
+      pair: primary != null || secondary != null ? { primary, secondary } : null,
+      amount: view == 'router' ? toAmountQueryValue(search.get('amount')) : null,
+      slippage: view == 'router' ? toSlippageUiValue(search.get('slippage')) : null,
+      term: view == 'pairs' ? search.get('term') : null
+    };
+  }
   const [viewPull, setViewPull] = useState(0);
   const [assets, setAssets] = useState<CachedBalance[]>(((AppData.ssr?.balances as CachedBalance[] | null | undefined) ?? []).map((x) => ({ ...x, cached: false })));
-  const [viewer, setViewer] = useState<'market-pairs' | 'market-router' | 'market-atomic-router' | 'market-pools' | 'market-delegated-pools' | 'wallet'>(() => {
+  const [viewer, setViewer] = useState<MarketView>(() => {
     const view = search.get('view');
-    if (view == 'market-router' || view == 'market-atomic-router' || view == 'market-pools' || view == 'market-delegated-pools' || view == 'market-pairs')
+    if (view == 'router' || view == 'atomic-router' || view == 'pools' || view == 'delegated-pools' || view == 'pairs')
       return view;
     if (view != null && view.startsWith('wallet'))
       return 'wallet';
-    return baseAddress != null ? 'wallet' : 'market-atomic-router';
+    return baseAddress != null ? 'wallet' : 'atomic-router';
   });
-  const atomicSwap = viewer == 'market-atomic-router';
+  const atomicSwap = viewer == 'atomic-router';
+  const explorerType = viewer == 'router' || viewer == 'pools' || viewer == 'delegated-pools' ? viewer : 'pairs';
   const [loading, setLoading] = useState<boolean>(false);
   const [todayProfits, setTodayProfits] = useState(true);
   const [settled, setSettled] = useState(() => {
@@ -1313,7 +1374,9 @@ export default function PortfolioPage() {
     return view.includes('historic-orders') ? 'orders' : (view.includes('historic-pools') ? 'pools' : (view.includes('historic-delegated-pools') ? 'delegated' : null));
   });
   const [assetsReady, setAssetsReady] = useState(false);
-  const [swapPair, setSwapPair] = useState<{ primary: AssetId | null, secondary: AssetId | null }>({ primary: null, secondary: null });
+  const [swapPair, setSwapPair] = useState<{ primary: AssetId | null, secondary: AssetId | null }>(urlQuery.current.pair ?? { primary: null, secondary: null });
+  const [routerSwap, setRouterSwap] = useState<MarketSwapQuery>({ amountIn: '', slippage: '' });
+  const [pairTerm, setPairTerm] = useState<string>('');
   const [orders, setOrders] = useState<Order[]>((AppData.ssr?.accountOrders as Order[] | null | undefined) ?? []);
   const [pools, setPools] = useState<Pool[]>((AppData.ssr?.accountPools as Pool[] | null | undefined) ?? []);
   const [delegatedPools, setDelegatedPools] = useState<DelegatedPool[]>((AppData.ssr?.accountDelegatedPools as DelegatedPool[] | null | undefined) ?? []);
@@ -1502,7 +1565,7 @@ export default function PortfolioPage() {
     }
   }, [baseAddress, delegatedPools, settled, historic, loading]);
   useEffectAsync(async () => {
-    if (!readOnly && viewer.startsWith('market'))
+    if (!readOnly && viewer != 'wallet')
       AppStorage.set(ExchangeField.PortfolioMarket, viewer);
 
     if (viewer == 'wallet') {
@@ -1519,7 +1582,7 @@ export default function PortfolioPage() {
   }, []);
   useEffect(() => {
     const view = search.get('view');
-    const marketView = view != null ? (['market-pairs', 'market-router', 'market-atomic-router', 'market-pools', 'market-delegated-pools'] as ('market-pairs' | 'market-router' | 'market-atomic-router' | 'market-pools' | 'market-delegated-pools')[]).find((x) => x == view) : undefined;
+    const marketView = view != null ? (['pairs', 'router', 'atomic-router', 'pools', 'delegated-pools'] as MarketView[]).find((x) => x == view) : undefined;
     if (marketView != null) {
       setHistoric(null);
       setSettled(false);
@@ -1542,7 +1605,7 @@ export default function PortfolioPage() {
     const ordersUpdate = () => findOrders(true);
     const poolsUpdate = () => findPools(true);
     const delegatedUpdate = () => findDelegatedPools(true);
-    window.addEventListener('update:orders', ordersUpdate);
+    window.addEventListener('update:order', ordersUpdate);
     window.addEventListener('update:pool', poolsUpdate);
     window.addEventListener('update:delegated-pool', delegatedUpdate);
     return () => {
@@ -1553,35 +1616,53 @@ export default function PortfolioPage() {
   }, [baseAddress, viewer, settled, historic]);
 
   const tab: 'trade' | 'swap' | 'earn' | 'wallet' = (() => {
-    if (viewer == 'market-router' || viewer == 'market-atomic-router')
+    if (viewer == 'router' || viewer == 'atomic-router')
       return 'swap';
-    if (viewer == 'market-pools' || viewer == 'market-delegated-pools')
+    if (viewer == 'pools' || viewer == 'delegated-pools')
       return 'earn';
-    if (viewer.startsWith('wallet'))
+    if (viewer == 'wallet')
       return 'wallet';
     return 'trade';
   })();
-  useEffect(() => {
-    if (tab == 'swap')
-      AppData.setTitle('Swap' + (swapPair.primary != null ? ' ' + UiUtil.toAssetSymbol(swapPair.primary) + ' → ' + (swapPair.secondary != null ? UiUtil.toAssetSymbol(swapPair.secondary) : '?') : ''));
-    else if (tab == 'earn')
-      AppData.setTitle(viewer == 'market-pools' ? 'Liquidity pools' : 'Delegated liquidity');
-    else if (tab == 'wallet')
-      AppData.setTitle((historic != null ? (historic == 'orders' ? 'Order history' : historic == 'pools' ? 'Pool history' : 'Vault history') : 'Balance') + (baseAddress != null ? ' of ' + UiUtil.toAddress(baseAddress, 12) : ''));
-    else
-      AppData.setTitle('Trading pairs');
-  }, [tab, swapPair, viewer, historic, baseAddress]);
+  usePageTitle(marketsTitle(tab, viewer, historic, swapPair, baseAddress));
   const openTab = useCallback((next: 'trade' | 'swap' | 'earn' | 'wallet') => {
     const marketType = AppStorage.get(ExchangeField.PortfolioMarket);
     if (next == 'swap')
-      setSearch({ view: baseAddress != null ? 'market-router' : 'market-atomic-router' });
+      setSearch({ view: baseAddress != null ? 'router' : 'atomic-router' });
     else if (next == 'earn')
-      setSearch({ view: marketType == 'market-pools' || marketType == 'market-delegated-pools' ? marketType : 'market-delegated-pools' });
+      setSearch({ view: marketType == 'pools' || marketType == 'delegated-pools' ? marketType : 'delegated-pools' });
     else if (next == 'wallet')
       setSearch({ view: 'wallet' });
     else
-      setSearch({ view: 'market-pairs' });
+      setSearch({ view: 'pairs' });
   }, [setSearch]);
+  const patchSearch = useCallback((patch: Record<string, string | null>) => {
+    setSearch((prev) => {
+      const next = new URLSearchParams(prev);
+      for (const key of Object.keys(patch)) {
+        const value = patch[key];
+        if (value == null || value.length == 0)
+          next.delete(key);
+        else
+          next.set(key, value);
+      }
+      return next;
+    }, { replace: true });
+  }, [setSearch]);
+  useEffect(() => {
+    if (viewer == 'atomic-router')
+      return;
+    const query: Record<string, string | null> = { 'in': null, 'out': null, 'amount': null, 'slippage': null, 'address': null, 'term': null };
+    if (viewer == 'router') {
+      query['in'] = assetHandleParam(swapPair.primary);
+      query['out'] = assetHandleParam(swapPair.secondary);
+      query['amount'] = toAmountQueryValue(routerSwap.amountIn);
+      query['slippage'] = fromSlippageUiValue(routerSwap.slippage);
+    } else if (viewer == 'pairs') {
+      query['term'] = pairTerm.trim().length > 0 ? pairTerm : null;
+    }
+    patchSearch(query);
+  }, [viewer, swapPair, routerSwap, pairTerm, patchSearch]);
   const equityAssets = useMemo(() => Exchange.getEquityAssets().slice().sort((a, b) => a[1].localeCompare(b[1])), []);
   const [displayAsset, setDisplayAsset] = useState<string>(Exchange.equityAsset.chain || '');
   useEffectAsync(async () => {
@@ -1590,6 +1671,7 @@ export default function PortfolioPage() {
   }, []);
   return (
     <Box pb="2">
+      <h1 className="page-h1-sr">Buy and sell cryptocurrencies on Tangent</h1>
       <Box>
         <WalletHead address={baseAddress} self={!readOnly} search="market" equity={{
           assets: equityAssets,
@@ -1622,19 +1704,19 @@ export default function PortfolioPage() {
         </SegmentedControl.Root>
         <ViewLinks links={ [
           ...(baseAddress != null ? [{ href: '?view=wallet', label: 'Balance' }] : []),
-          { href: '?view=market-router', label: 'Swap' },
-          { href: '?view=market-atomic-router', label: 'Atomic swap' },
-          { href: '?view=market-pairs', label: 'Trade' },
-          { href: '?view=market-delegated-pools', label: 'Earn' }
+          { href: '?view=router', label: 'Swap' },
+          { href: '?view=atomic-router', label: 'Atomic swap' },
+          { href: '?view=pairs', label: 'Trade' },
+          { href: '?view=delegated-pools', label: 'Earn' }
         ] } />
         {
           tab != 'wallet' && !atomicSwap &&
-          <MarketExplorer assets={viewer == 'market-router' || viewer == 'market-delegated-pools' ? assets : undefined} type={toMarketExplorerType(viewer)} setType={(type) => setSearch({ view: 'market-' + type })} refreshKey={viewPull} onPair={setSwapPair} onAtomic={() => setSearch({ view: 'market-atomic-router' })}></MarketExplorer>
+          <MarketExplorer assets={viewer == 'router' || viewer == 'delegated-pools' ? assets : undefined} type={explorerType} setType={(type) => setSearch({ view: type })} refreshKey={viewPull} onPair={setSwapPair} onAtomic={() => setSearch({ view: 'atomic-router' })} initialPair={urlQuery.current.pair} initialTerm={urlQuery.current.term} initialAmountIn={urlQuery.current.amount} initialSlippage={urlQuery.current.slippage} onTermChange={setPairTerm} onSwapChange={setRouterSwap}></MarketExplorer>
         }
         {
           atomicSwap &&
           <div className="ams-app">
-            <BookingUI onRouter={() => setSearch({ view: 'market-router' })} />
+            <BookingUI onRouter={() => setSearch({ view: 'router' })} />
           </div>
         }
         {
@@ -1823,11 +1905,11 @@ export const ssr: SsrPage = {
   async load(params, query) {
     const view = query.get('view') || '';
     const wantPairs = !view.startsWith('wallet');
-    const wantPools = view == 'market-pools';
-    const wantDelegatedPools = view == 'market-delegated-pools';
+    const wantPools = view == 'pools';
+    const wantDelegatedPools = view == 'delegated-pools';
     const account = params.account ?? AppData.props.account ?? '';
     const wantWalletLists = account.length > 0 && (view == 'wallet' || view == '');
-    const wantSwapHistory = account.length == 0 && (view == 'market-atomic-router' || view == '');
+    const wantSwapHistory = account.length == 0 && (view == 'atomic-router' || view == '');
     const loadAll = async <T,>(fn: (page: number) => Promise<T[] | null | undefined>): Promise<T[] | null> => {
       const all: T[] = [];
       for (let page = 0; page < 8; page++) {
@@ -1871,8 +1953,14 @@ export const ssr: SsrPage = {
       exchange: Exchange.snapshot()
     };
   },
-  meta(_params, data, query) {
-    const walletView = (query.get('view') || '').startsWith('wallet');
+  meta(params, data, query) {
+    const view = query.get('view') || '';
+    const metaBaseAddress = (params != null && typeof params.account == 'string' && params.account.length > 0 ? params.account : null) ?? AppData.getWalletAddress() ?? null;
+    const metaViewer = view == 'router' || view == 'atomic-router' || view == 'pools' || view == 'delegated-pools' || view == 'pairs' ? view : view.startsWith('wallet') ? 'wallet' : metaBaseAddress != null ? 'wallet' : 'atomic-router';
+    const walletView = metaViewer == 'wallet';
+    const metaHistoric = view.includes('historic-orders') ? 'orders' : view.includes('historic-pools') ? 'pools' : view.includes('historic-delegated-pools') ? 'delegated' : null;
+    const metaTab = metaViewer == 'router' || metaViewer == 'atomic-router' ? 'swap' : metaViewer == 'pools' || metaViewer == 'delegated-pools' ? 'earn' : metaViewer == 'wallet' ? 'wallet' : 'trade';
+    const metaPair = view == 'router' ? { primary: parseAssetRef(query.get('in')), secondary: parseAssetRef(query.get('out')) } : null;
     const rawPairs = data?.pairs;
     const stats: { label: string, value: string, delta?: string, labelAccent?: boolean }[] = [];
     if (Array.isArray(rawPairs)) {
@@ -1887,7 +1975,7 @@ export const ssr: SsrPage = {
     }
 
     return useSsrPageMeta({
-      title: 'DEX Markets — All Trading Pairs',
+      title: marketsTitle(metaTab, metaViewer, metaHistoric, metaPair, metaBaseAddress),
       description: 'All trading pairs on the Tangent decentralized exchange: live prices, volume and liquidity. Trade and provide liquidity without custody, registration or KYC.',
       canonical: '/markets',
       robots: walletView ? 'noindex,nofollow' : null,
