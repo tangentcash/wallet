@@ -43,7 +43,7 @@ function IconButton2(props: { index: number, total: number, onAdd: () => void, o
   );
 }
 
-export function PayDialog(props: { open: boolean, onOpenChange: (open: boolean) => void, initialAddress?: string, back?: string }) {
+export function PayDialog(props: { open: boolean, onOpenChange: (open: boolean) => void, initialAddress?: string, initialAsset?: AssetId | null, back?: string }) {
   const navigate = useNavigate();
   const ownerAddress = AppData.getWalletAddress() || '';
   const [loading, setLoading] = useState(false);
@@ -135,7 +135,12 @@ export function PayDialog(props: { open: boolean, onOpenChange: (open: boolean) 
 
         const next = assetData.map((x) => ({ ...x, contractAddress: Whitelist.contractAddressOf(x.asset) }));
         setAssets(next);
-        const preferred = next.findIndex((x) => new AssetId(x.asset.id).chain == Chain.policy.TOKEN_NAME);
+        let preferred = next.findIndex((x) => new AssetId(x.asset.id).chain == Chain.policy.TOKEN_NAME);
+        if (props.initialAsset != null) {
+          const targeted = next.findIndex((x) => x.asset.id == props.initialAsset!.id);
+          if (targeted != -1)
+            preferred = targeted;
+        }
         setAsset(preferred);
       } catch {
         setAssets([{ asset: new AssetId(), balance: new BigNumber(0), reserve: new BigNumber(0), supply: new BigNumber(0), contractAddress: undefined }]);
@@ -143,7 +148,7 @@ export function PayDialog(props: { open: boolean, onOpenChange: (open: boolean) 
       }
       setLoading(false);
     })();
-  }, [props.open, props.initialAddress, ownerAddress]);
+  }, [props.open, props.initialAddress, props.initialAsset, ownerAddress]);
   const submit = useCallback(() => {
     if (error != null || payAsset == null)
       return;

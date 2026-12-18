@@ -1,4 +1,4 @@
-import { Box, Button, Dialog, Flex, IconButton, SegmentedControl, Select, Text, TextField, Tooltip } from "@radix-ui/themes";
+import { Box, Button, Dialog, Flex, IconButton, Select, Text, TextField, Tooltip } from "@radix-ui/themes";
 import { lazy, Suspense, useCallback, type ComponentProps, type ComponentType, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useEffectAsync } from "../core/react";
 import { AssetId, Chain } from "tangentsdk/algorithm";
@@ -12,13 +12,13 @@ import { AddressView, toTextAddress } from "../components/address";
 import { Link, useNavigate, useLocation, useSearchParams } from "react-router";
 import { AlertBox, AlertType } from "../components/alert";
 import type WcAdapterComponent from "../components/wc/adapter";
-import { mdiAlertCircleOutline, mdiBankTransferIn, mdiBankTransferOut, mdiClose, mdiInformationOutline, mdiPlus } from "@mdi/js";
+import { mdiAlertCircleOutline, mdiBankTransferIn, mdiClose, mdiInformationOutline, mdiPlus } from "@mdi/js";
 import { addressToMemo, WcAsset, WcContext } from "../components/wc/types";
 import { BigStorage } from "../core/storage";
 import { TextUtil } from "tangentsdk/text";
 import Icon from "../components/icon";
 import { NativeBuilder } from "../core/program";
-import { RouteSenderDialog, WithdrawDialog } from "../components/builder";
+import { PayDialog, RouteSenderDialog, WithdrawDialog } from "../components/builder";
 import BigNumber from "bignumber.js";
 import { parseAssetRef } from "../core/utils";
 import WalletHead from "../components/wallet-head";
@@ -32,6 +32,28 @@ type ExtendedBlockchainInfo = AssetId & {
   routing_policy: string,
   ext: ExtendedField
 };
+
+type BalanceEntry = {
+  asset: AssetId,
+  balance: BigNumber
+};
+
+type BridgeListing = {
+  instance: {
+    bridge_hash: string,
+    fee_rate: string | number | null
+  },
+  balances: { asset: AssetId, supply?: BigNumber }[]
+};
+
+const NativeNetwork: ExtendedBlockchainInfo = Object.assign(new AssetId(), {
+  divisibility: new BigNumber(8),
+  sync_latency: new BigNumber(0),
+  composition_policy: 'native',
+  token_policy: 'native',
+  routing_policy: 'account',
+  ext: { transactionTime: 0, tokenStandard: null, blocking: false }
+});
 
 type WcSession = {
   session: {
@@ -66,7 +88,7 @@ function decorateBridges(bridgeData: any[]): any[] {
   });
 }
 
-function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId, highlight?: boolean, initialWitnessAccounts?: any[] | null, initialBridges?: any[] | null, actions?: ReactNode, initialMode?: 'in' | 'out', focusedAsset?: string | null, onStateChange?: (state: { mode?: 'in' | 'out', assetId?: string | null }) => void }) {
+function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId, highlight?: boolean, initialWitnessAccounts?: any[] | null, initialBridges?: any[] | null, actions?: ReactNode, initialMode?: 'in' | 'out', focusedAsset?: string | null, assetsLoading?: boolean, onStateChange?: (state: { mode?: 'in' | 'out', assetId?: string | null }) => void }) {
   const ownerAddress = AppData.getWalletAddress() || '';
   const witnessSeed = useRef<any[] | null>(props.initialWitnessAccounts ?? null);
   const navigate = useNavigate();
@@ -80,7 +102,7 @@ function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId,
   const [bridges, setBridges] = useState<any[]>(() => Array.isArray(props.initialBridges) ? decorateBridges(props.initialBridges) : []);
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<'in' | 'out'>(props.initialMode ?? 'in');
-  const [showAllAssets, setShowAllAssets] = useState<boolean>(false);
+  const [networkOpen, setNetworkOpen] = useState<boolean>(false);
   const [wc, setWc] = useState<WcSession | null>(null);
   const wcContext = useRef<WcContext>(null);
   const blockchains = useMemo((): ExtendedBlockchainInfo[] => {
@@ -93,11 +115,29 @@ function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId,
       if (ext != null)
           target.ext = ext;
     }
-    return props.blockchains.sort((a, b) => new AssetId(a.id).handle.localeCompare(new AssetId(b.id).handle));
+    return [NativeNetwork, ...props.blockchains].sort((a, b) => new AssetId(a.id).handle.localeCompare(new AssetId(b.id).handle));
   }, [props.blockchains]);
   const blockchain = useMemo((): ExtendedBlockchainInfo | null => {
     return blockchainIndex >= 0 && blockchainIndex < blockchains.length ? blockchains[blockchainIndex] : null;
   }, [blockchainIndex, blockchains]);
+  const pickDepositBridge = useCallback((list: any[]): any | null => {
+    if (!Array.isArray(list) || list.length == 0)
+      return null;
+
+    const securityOf = (x: any): number => {
+      const level = x.security_level ?? x.instance?.security_level;
+      const numeric = typeof level == 'number' ? level : Number(level?.toNumber?.() ?? level);
+      return Number.isFinite(numeric) ? numeric : 0;
+    };
+    const liquidityOf = (x: any): BigNumber => {
+      const supply = x.balances?.find((y: any) => blockchain != null && y.asset.id == blockchain.id)?.supply;
+      return BigNumber.isBigNumber(supply) ? supply : new BigNumber(supply ?? 0);
+    };
+
+    const maxSecurity = Math.max(...list.map((x) => securityOf(x)));
+    const pool = list.filter((x) => securityOf(x) == maxSecurity).sort((a, b) => liquidityOf(a).comparedTo(liquidityOf(b)) || 0).slice(0, 5);
+    return pool[Math.floor(Math.random() * pool.length)] ?? null;
+  }, [blockchain]);
   const blockchainAddresses = useMemo((): { routing: any, bridge: any } => {
     const result: { routing: any, bridge: any } = { routing: null, bridge: null };
     if (!blockchain)
@@ -118,8 +158,10 @@ function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId,
       }
     }
     if (blockchain != null && blockchain.routing_policy == 'account') {
-      for (let i = 0; i < bridges.length; i++) {
-        const bridge = bridges[i];
+      const preferred = pickDepositBridge(bridges);
+      const ordered = preferred != null ? [preferred, ...bridges.filter((x: any) => x !== preferred)] : bridges;
+      for (let i = 0; i < ordered.length; i++) {
+        const bridge = ordered[i];
         if (!bridge.master || !Array.isArray(bridge.master.addresses))
           continue;
 
@@ -134,31 +176,37 @@ function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId,
         }
       }
     }
-    if (result.bridge && result.bridge.addresses.length > 1) {
-      for (let i = result.bridge.addresses.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [result.bridge.addresses[i], result.bridge.addresses[j]] = [result.bridge.addresses[j], result.bridge.addresses[i]];
-      }
-    }
     return result;
-  }, [blockchain, blockchains, addresses, bridges]);
+  }, [blockchain, blockchains, addresses, bridges, pickDepositBridge]);
   const senderAddresses: any[] = blockchainAddresses.routing?.addresses || [];
   const [senderIndex, setSenderIndex] = useState<number>(0);
   const [senderDialog, setSenderDialog] = useState<boolean>(false);
   const [wcFallback, setWcFallback] = useState<boolean>(false);
-  const blockchainAssets = useMemo((): any[] => {
-    const results = props.assets.filter(x => x.asset.chain == blockchain?.chain);
-    if (!blockchain)
-      return results;
-    if (!results.some(x => x.asset.id == blockchain.id))
-      results.unshift({ asset: blockchain, balance: new BigNumber(0), reserve: new BigNumber(0), supply: new BigNumber(0) });
-    return results;
-  }, [blockchain, props.assets]);
   const wcMemo = useMemo(() => addressToMemo(ownerAddress), [ownerAddress]);
-  const requiresSenderAddress = useMemo(() => blockchain && blockchain.routing_policy == 'account', [blockchain]);
-  const sendableAssets = useMemo(() => blockchainAssets.filter((x) => x.balance.gt(0) || x.asset.id == blockchain?.id), [blockchainAssets, blockchain]);
-  const focusedAssets = useMemo(() => props.focusedAsset != null ? sendableAssets.filter((x) => x.asset.id == props.focusedAsset) : [], [sendableAssets, props.focusedAsset]);
-  const visibleSendAssets = props.focusedAsset != null && !showAllAssets ? focusedAssets : sendableAssets;
+  const requiresSenderAddress = useMemo(() => blockchain != null && blockchain.chain != Chain.policy.TOKEN_NAME && blockchain.routing_policy == 'account', [blockchain]);
+  const chainsByHandle = useMemo((): Map<string, ExtendedBlockchainInfo> => {
+    const result = new Map<string, ExtendedBlockchainInfo>();
+    blockchains.forEach((x) => {
+      if (x.chain != null)
+        result.set(x.chain, x);
+    });
+    return result;
+  }, [blockchains]);
+  const sendableAssets = useMemo((): BalanceEntry[] => {
+    const results: BalanceEntry[] = props.assets.filter((x: BalanceEntry) => x.asset != null && x.balance != null && x.balance.gt(0));
+    return results.sort((a, b) => {
+      const chainComparison = (a.asset.chain || '').localeCompare(b.asset.chain || '');
+      if (chainComparison != 0)
+        return chainComparison;
+      const nameA = a.asset.token || a.asset.chain || a.asset.handle;
+      const nameB = b.asset.token || b.asset.chain || b.asset.handle;
+      return nameA.localeCompare(nameB);
+    });
+  }, [props.assets]);
+  const chainFocus = props.focusedAsset == null && blockchain != null ? blockchain.chain : null;
+  const focusedAssets: BalanceEntry[] = props.focusedAsset != null ? sendableAssets.filter((x) => x.asset.id == props.focusedAsset) : chainFocus != null ? sendableAssets.filter((x) => x.asset.chain == chainFocus) : [];
+  const visibleSendAssets = props.focusedAsset != null || chainFocus != null ? focusedAssets : sendableAssets;
+  const fallbackSendAssets = useMemo((): BalanceEntry[] => sendableAssets.length == 0 && props.focusedAsset == null ? blockchains.filter((x) => chainFocus == null || x.chain == chainFocus).map((x) => ({ asset: x, balance: new BigNumber(0) })) : [], [sendableAssets, props.focusedAsset, chainFocus, blockchains]);
   const wcCacheLoad = useCallback((key: string): Promise<string> => BigStorage.get('WC:' + key), []);
   const wcCacheStore = useCallback((key: string, value: string): Promise<boolean> => BigStorage.set('WC:' + key, value), []);
   const wcConnect = useCallback((address: string, tokens: { contractAddress: string, symbol: string }[] | null) => {
@@ -179,11 +227,7 @@ function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId,
       return;
     }
 
-    const bridge = bridges.sort((a: any, b: any) => {
-      const balanceA: BigNumber = a.balances.find((x: any) => x.asset.id == blockchain.id)?.supply || new BigNumber(0);
-      const balanceB: BigNumber = b.balances.find((x: any) => x.asset.id == blockchain.id)?.supply || new BigNumber(0);
-      return balanceA.comparedTo(balanceB) || 0; 
-    })[0];
+    const bridge = pickDepositBridge(bridges);
     if (!bridge) {
       AlertBox.open(AlertType.Error, 'Failed to find a vault for this claim');
       return;
@@ -202,32 +246,68 @@ function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId,
     }
   }, [blockchain, bridges, requiresSenderAddress, navigate]);
   const [claimBridge, setClaimBridge] = useState<any | null>(null);
-  const send = useCallback((assetIndex: number) => {
-    const token = blockchainAssets[assetIndex];
-    if (!blockchain || !token) {
+  const send = useCallback(async (item: BalanceEntry | null) => {
+    if (item?.asset == null) {
       AlertBox.open(AlertType.Error, 'Must select a token to send');
       return;
     }
 
-    const feeToken = blockchainAssets.filter((x) => x.asset.chain == blockchain.chain)[0];
-    const sortedBridges = bridges.sort((a: any, b: any) => {
-      const balanceA: BigNumber = a.balances.find((x: any) => x.asset.id == token.asset.id)?.supply || new BigNumber(0);
-      const balanceB: BigNumber = b.balances.find((x: any) => x.asset.id == token.asset.id)?.supply || new BigNumber(0);
-      return balanceB.comparedTo(balanceA) || 0; 
+    const asset = new AssetId(item.asset.id);
+    let chainBridges: BridgeListing[] | null = blockchain != null && item.asset.chain == blockchain.chain ? bridges : null;
+    if (chainBridges == null) {
+      try {
+        chainBridges = await RPC.fetchAll<BridgeListing>((offset, count) => RPC.getBestBridgeInstancesByBalance(asset, offset, count));
+        if (!Array.isArray(chainBridges) || chainBridges.length == 0)
+          chainBridges = await RPC.fetchAll<BridgeListing>((offset, count) => RPC.getBestBridgeInstancesBySecurity(asset, offset, count));
+      } catch {
+        chainBridges = null;
+      }
+    }
+
+    const list: BridgeListing[] = Array.isArray(chainBridges) ? chainBridges : [];
+    const supplyOf = (x: BridgeListing): BigNumber => {
+      const supply = x.balances.find((y) => y.asset.id == asset.id)?.supply;
+      return supply != null ? supply : new BigNumber(0);
+    };
+    const feeToken = (props.assets as BalanceEntry[]).find((x) => x.asset != null && x.asset.chain == item.asset.chain);
+    const eligible = list.filter((x) => {
+      if (feeToken == null || x.instance.fee_rate == null || !feeToken.balance.gt(0))
+        return false;
+
+      return supplyOf(x).gt(0) && feeToken.balance.gte(new BigNumber(x.instance.fee_rate.toString()));
     });
-    const bridge = sortedBridges.filter((x: any) => feeToken && feeToken.balance.gt(0) ? feeToken.balance.gte(x.instance.fee_rate) : false)[0] || sortedBridges[0];
+    let bridge: BridgeListing | undefined = undefined;
+    for (const candidate of eligible) {
+      if (bridge == null) {
+        bridge = candidate;
+        continue;
+      }
+
+      const feeDiff = new BigNumber(candidate.instance.fee_rate!.toString()).comparedTo(new BigNumber(bridge.instance.fee_rate!.toString())) || 0;
+      if (feeDiff < 0 || (feeDiff == 0 && supplyOf(candidate).gt(supplyOf(bridge))))
+        bridge = candidate;
+    }
+    if (bridge == null)
+      bridge = list.slice().sort((a, b) => supplyOf(b).comparedTo(supplyOf(a)) || 0)[0];
     if (!bridge) {
       AlertBox.open(AlertType.Error, 'Failed to find a vault to send from');
       return;
     }
-    
-    setWithdrawTarget({ asset: new AssetId(token.asset.id), vault: bridge.instance.bridge_hash, fee: bridge.instance.fee_rate != null ? new BigNumber(bridge.instance.fee_rate.toString()) : null, balance: token.balance != null ? new BigNumber(token.balance.toString()) : null });
-  }, [blockchain, bridges, blockchainAssets]);
+
+    setWithdrawTarget({ asset, vault: bridge.instance.bridge_hash, fee: bridge.instance.fee_rate != null ? new BigNumber(bridge.instance.fee_rate.toString()) : null, balance: item.balance != null ? new BigNumber(item.balance.toString()) : null });
+  }, [blockchain, bridges, props.assets]);
   const [withdrawTarget, setWithdrawTarget] = useState<{ asset: AssetId, vault: string, fee: BigNumber | null, balance: BigNumber | null } | null>(null);
+  const [payTarget, setPayTarget] = useState<BalanceEntry | null>(null);
   const seededChain = useRef<string | null>(props.blockchain != null && (Array.isArray(props.initialBridges) || Array.isArray(props.initialWitnessAccounts)) ? props.blockchain.id : null);
   useEffectAsync(async () => {
     if (blockchain != null && seededChain.current == blockchain.id) {
       seededChain.current = null;
+      return;
+    }
+
+    if (blockchain != null && blockchain.chain == Chain.policy.TOKEN_NAME) {
+      setBridges([]);
+      setAddresses([]);
       return;
     }
 
@@ -267,45 +347,92 @@ function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId,
     }
     setLoading(false);
   }, [blockchain]);
-  const autoAppliedAsset = useRef<string | null>(null);
   useEffect(() => {
     if (props.initialMode != null)
       setMode(props.initialMode);
   }, [props.initialMode]);
   useEffect(() => {
-    if (props.blockchain != null && autoAppliedAsset.current != props.blockchain.id) {
-      const index = props.blockchains.sort((a, b) => new AssetId(a.id).handle.localeCompare(new AssetId(b.id).handle)).findIndex((x) => x.id == props.blockchain?.id || x.chain == props.blockchain?.chain);
-      if (index >= 0) {
-        autoAppliedAsset.current = props.blockchain.id;
-        setBlockchainIndex(index);
-      }
+    if (props.blockchain == null) {
+      setBlockchainIndex(-1);
+      return;
     }
-  }, [props.blockchains, props.blockchain]);
+
+    setBlockchainIndex(blockchains.findIndex((x) => x.id == props.blockchain?.id || x.chain == props.blockchain?.chain));
+  }, [blockchains, props.blockchain]);
+
+  const renderSendRow = (item: BalanceEntry) => {
+    const chain: string = item.asset.chain || Chain.policy.TOKEN_NAME;
+    const native = chain == Chain.policy.TOKEN_NAME;
+    const chainInfo = chainsByHandle.get(chain);
+    return (
+      <button className="asset-row" style={{ borderRadius: '24px', padding: '14px' }} key={item.asset.id + '_out'} onClick={() => {
+        if (native) {
+          setPayTarget(item);
+          return;
+        }
+
+        send(item);
+      }}>
+        <AssetImage asset={item.asset} iconSize="34px"></AssetImage>
+        <div className="asset-main">
+          <div className="asset-name"><AssetName asset={item.asset} badge={false} symbol={true} tokenOnly={true}></AssetName></div>
+          <div className="asset-sub">{ item.asset.token ? 'Token' : 'Native' } · { native ? 'transfer on Tangent' : 'send to ' + chain }{ chainInfo?.routing_policy == 'memo' ? ' · memo required' : '' }{ chainInfo?.ext?.blocking ? ' · very slow' : '' }</div>
+        </div>
+        <div style={{ textAlign: 'right', flex: 'none' }}>
+          <div style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{ UiUtil.toMoney(item.asset, item.balance) }</div>
+        </div>
+      </button>
+    );
+  };
 
   return (
     <Box>
       <WithdrawDialog open={withdrawTarget != null} onOpenChange={(open) => { if (!open) setWithdrawTarget(null); }} asset={withdrawTarget?.asset ?? null} vault={withdrawTarget?.vault ?? ''} fee={withdrawTarget?.fee ?? null} balance={withdrawTarget?.balance ?? null} back="/" />
+      <PayDialog open={payTarget != null} onOpenChange={(open) => { if (!open) setPayTarget(null); }} initialAsset={payTarget?.asset ?? null} back="/" />
       <Box>
           <Flex gap="2" align="center">
-            <Box style={{ flex: '1 1 auto', minWidth: 0 }}>
-          <Select.Root size="3" value={blockchainIndex.toString()} onValueChange={(e) => {
+            <div className="vault-switch on-page" style={{ flex: '1 1 auto', minWidth: 0 }}>
+          <Select.Root size="3" value={blockchain != null ? blockchain.id : '__none__'} open={networkOpen} onOpenChange={(open) => {
+            if (open && mode == 'out') {
+              setMode('in');
+              props.onStateChange?.({ mode: 'in' });
+              setNetworkOpen(blockchain == null);
+              return;
+            }
+
+            setNetworkOpen(open);
+          }} onValueChange={(e) => {
             setWc(prev => prev ? { modal: false, lazy: false, custom: false, session: null, symbol: null, token: null, amount: '' } : null);
-            const index = parseInt(e);
+            setNetworkOpen(false);
+            const index = blockchains.findIndex((x) => x.id == e);
             setBlockchainIndex(index);
-            props.onStateChange?.({ assetId: index >= 0 ? (blockchains[index]?.id ?? null) : null });
+            if (mode != 'in') {
+              setMode('in');
+              props.onStateChange?.({ mode: 'in' });
+            }
+            const targetId = index >= 0 ? (blockchains[index]?.id ?? null) : null;
+            props.onStateChange?.({ assetId: targetId == null ? null : (targetId == NativeNetwork.id ? NativeNetwork.handle : targetId) });
           }}>
-            <Select.Trigger className={ (props.highlight ? 'soft-highlight ' : '') + 'on-page' } style={{ width: '100%', flexShrink: 'initial' }} placeholder="Network / token standard">
-              { blockchain != null ? <AssetName asset={blockchain} badge={false}></AssetName> : undefined }
+            <Select.Trigger className={ (props.highlight ? 'soft-highlight ' : '') + 'vault-switch-seg' } data-active={mode == 'in' ? 'true' : undefined}>
+              <Flex gap="2" align="center" style={{ minWidth: 0 }}>
+                <span style={{ flex: 'none' }}>Top up</span>
+                {
+                  blockchain != null &&
+                  <>
+                    <AssetImage asset={blockchain} size="1" iconSize="16px"></AssetImage>
+                    <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ blockchain.chain }</span>
+                  </>
+                }
+              </Flex>
             </Select.Trigger>
-            <Select.Content color="gray">
+            <Select.Content color="gray" position="popper" align="start" sideOffset={6} className="vault-switch-content">
               <Select.Group>
                 <Select.Label>
                   <Text size="3">Network / token standard</Text>
                 </Select.Label>
-                <Select.Item value="-1">Top up &amp; send via networks</Select.Item>
                 {
-                  blockchains.map((item, index) =>
-                    <Select.Item value={index.toString()} key={item.id}>
+                  blockchains.map((item) =>
+                    <Select.Item value={item.id} key={item.id}>
                       <Flex gap="1" align="center">
                         <AssetImage asset={item} size="1" iconSize="20px"></AssetImage>
                         <AssetName asset={item} size="3" text={item.ext?.tokenStandard ? '/ ' + item.ext.tokenStandard : undefined} badge={false}></AssetName>
@@ -313,28 +440,54 @@ function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId,
                     </Select.Item>
                   )
                 }
+                <Select.Separator />
+                <Select.Item value="__none__">No network</Select.Item>
               </Select.Group>
             </Select.Content>
           </Select.Root>
-            </Box>
+              <button type="button" className="vault-switch-seg" data-active={mode == 'out' ? 'true' : undefined} onClick={() => {
+                if (mode == 'out')
+                  return;
+
+                setMode('out');
+                props.onStateChange?.({ mode: 'out' });
+              }}>Send</button>
+            </div>
             { props.actions }
           </Flex>
-          <div style={{ marginTop: 12 }}>
-            <SegmentedControl.Root className="on-page" value={mode} radius="full" size="3" onValueChange={(value) => { const next = value as 'in' | 'out'; setMode(next); props.onStateChange?.({ mode: next }); }}>
-              <SegmentedControl.Item value="in">Top up</SegmentedControl.Item>
-              <SegmentedControl.Item value="out">Send</SegmentedControl.Item>
-            </SegmentedControl.Root>
-          </div>
           {
-            blockchain == null &&
+            mode == 'out' &&
+            (
+              props.assetsLoading == true && sendableAssets.length == 0 ?
+              <div className="card" style={{ marginTop: 12 }}>
+                <div className="skel" style={{ height: 60 }}></div>
+                <div className="skel" style={{ height: 60, marginTop: 10 }}></div>
+              </div> :
+              <div className="card" style={{ marginTop: 12, padding: '10px 20px' }}>
+                {
+                  visibleSendAssets.map((item) => renderSendRow(item))
+                }
+                {
+                  visibleSendAssets.length == 0 &&
+                  fallbackSendAssets.map((item) => renderSendRow(item))
+                }
+                {
+                  visibleSendAssets.length == 0 && fallbackSendAssets.length == 0 &&
+                  <div className="tiny dim" style={{ textAlign: 'center', padding: '12px 0' }}>No sendable balances found on any network</div>
+                }
+              </div>
+            )
+          }
+          {
+            mode == 'in' && blockchain == null &&
             <div className="card empty" style={{ marginTop: 14 }}>
-              <div className="art"><Icon path={mode == 'out' ? mdiBankTransferOut : mdiBankTransferIn} size={1.6}></Icon></div>
+              <div className="art"><Icon path={mdiBankTransferIn} size={1.6}></Icon></div>
               <h4>Select a network</h4>
-              <p>{ mode == 'out' ? 'Choose an external chain to send assets from your Tangent account back out through its vaults.' : 'Choose an external chain to top up your Tangent account through its vaults.' }</p>
+              <p>Choose an external chain to top up your Tangent account through its vaults.</p>
             </div>
           }
           {
-            blockchain != null &&
+            mode == 'in' && blockchain != null &&
             <>
           {
             loading &&
@@ -344,7 +497,20 @@ function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId,
             </div>
           }
           {
-            !loading && mode == 'in' && !requiresSenderAddress && blockchainAddresses.bridge &&
+            blockchain.chain == Chain.policy.TOKEN_NAME &&
+            <div className="card" style={{ marginTop: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+                <AssetImage asset={blockchain} iconSize="34px"></AssetImage>
+                <div>
+                  <div style={{ fontWeight: 750, fontSize: 16 }}><AssetName asset={blockchain} badge={false}></AssetName></div>
+                  <div className="tiny dim">Native network · direct deposit</div>
+                </div>
+              </div>
+              <AddressView address={{ asset: blockchain, addresses: [{ address: ownerAddress }] }} policy="account"></AddressView>
+            </div>
+          }
+          {
+            !loading && blockchain.chain != Chain.policy.TOKEN_NAME && !requiresSenderAddress && blockchainAddresses.bridge &&
             <>
               <div className="card" style={{ marginTop: 14 }}>
                 <AddressView address={blockchainAddresses.bridge} policy={blockchain.routing_policy}></AddressView>
@@ -363,7 +529,7 @@ function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId,
             </>
           }
           {
-            !loading && mode == 'in' && !requiresSenderAddress && !blockchainAddresses.bridge &&
+            !loading && blockchain.chain != Chain.policy.TOKEN_NAME && !requiresSenderAddress && !blockchainAddresses.bridge &&
             <>
               <div className="card" style={{ marginTop: 14 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
@@ -379,7 +545,7 @@ function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId,
             </>
           }
           {
-            !loading && mode == 'in' && requiresSenderAddress &&
+            !loading && requiresSenderAddress &&
             <>
             <div className="card" style={{ marginTop: 14 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
@@ -461,33 +627,7 @@ function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId,
             </>
           }
           {
-            !loading && mode == 'out' &&
-            <div className="card" style={{ marginTop: 12, padding: '10px 20px' }}>
-              {
-                visibleSendAssets.map((item) =>
-                  <button className="asset-row" style={{ borderRadius: '24px', padding: '14px' }} key={item.asset.id + '_out'} onClick={() => { props.onStateChange?.({ assetId: item.asset.id }); send(blockchainAssets.indexOf(item)); }}>
-                    <AssetImage asset={item.asset} iconSize="34px"></AssetImage>
-                    <div className="asset-main">
-                      <div className="asset-name"><AssetName asset={item.asset} badge={false} symbol={true} tokenOnly={true}></AssetName></div>
-                      <div className="asset-sub">{ item.asset.token ? 'Token' : 'Native' } · send to { blockchain.chain }</div>
-                    </div>
-                    <div style={{ textAlign: 'right', flex: 'none' }}>
-                      <div style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{ UiUtil.toMoney(item.asset, item.balance) }</div>
-                      <div className="tiny dim">Send →</div>
-                    </div>
-                  </button>
-                )
-              }
-              {
-                props.focusedAsset != null && sendableAssets.length != focusedAssets.length &&
-                <div style={{ textAlign: 'center', marginTop: 6 }}>
-                  <button type="button" className="mode-switch" onClick={() => setShowAllAssets((prev) => !prev)}>{ showAllAssets ? 'Show only ' + (new AssetId(props.focusedAsset).token || new AssetId(props.focusedAsset).handle) : 'Show all assets' }</button>
-                </div>
-              }
-            </div>
-          }
-          {
-            blockchain.ext && !loading &&
+            blockchain.ext && blockchain.chain != Chain.policy.TOKEN_NAME && !loading &&
             <Flex justify="center" mt="4" px="2">
               <Text align="center" size="1" className="dim">
                 <Text style={{ color: 'var(--accent-11)' }}>{blockchain.ext.transactionTime}-{blockchain.ext.transactionTime + 5} min</Text> to confirm
@@ -632,8 +772,12 @@ function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId,
 }
 
 function parseAsset(search: URLSearchParams): AssetId | null {
-  const asset = parseAssetRef(search.get('asset'));
-  return asset != null && asset.id != '0x0' && asset.chain != null && asset.chain.length > 0 ? asset : null;
+  const raw = search.get('asset');
+  if (raw != null && decodeURIComponent(raw).trim() == '0x0')
+    return new AssetId();
+
+  const asset = parseAssetRef(raw);
+  return asset != null && (asset.id != '0x0' || asset.chain == Chain.policy.TOKEN_NAME) && asset.chain != null && asset.chain.length > 0 ? asset : null;
 }
 function titleOf(address: string, asset: AssetId | null, mode: 'in' | 'out'): (string | null)[] {
   if (address.length == 0 || asset == null)
@@ -655,21 +799,23 @@ export default function VaultPage() {
   const [balances, setBalances] = useState<unknown[]>(() => vaultSsr != null && Array.isArray(vaultSsr.balances) ? vaultSsr.balances as unknown[] : []);
   usePageTitle(...titleOf(ownerAddress, asset, mode));
   const onStateChange = useCallback((state: { mode?: 'in' | 'out', assetId?: string | null }) => {
-    setSearch((prev) => {
-      const next = new URLSearchParams(prev);
-      if (state.mode != null)
-        next.set('direction', state.mode == 'out' ? 'send' : 'receive');
-      if (state.assetId !== undefined) {
-        if (state.assetId != null)
-          next.set('asset', state.assetId);
-        else
-          next.delete('asset');
-      }
+    const next = new URLSearchParams(search);
+    if (state.mode != null)
+      next.set('direction', state.mode == 'out' ? 'send' : 'receive');
+    if (state.assetId !== undefined) {
+      if (state.assetId != null)
+        next.set('asset', state.assetId);
+      else
+        next.delete('asset');
+    }
 
-      return next;
-    }, { replace: true });
-  }, [setSearch]);
+    if (next.toString() == search.toString())
+      return;
+
+    setSearch(next);
+  }, [search, setSearch]);
   const seededBalances = useRef<boolean>(vaultSsr != null && Array.isArray(vaultSsr.balances));
+  const [assetsLoading, setAssetsLoading] = useState<boolean>(false);
   useEffectAsync(async () => {
     if (blockchains.length == 0) {
       try {
@@ -679,7 +825,7 @@ export default function VaultPage() {
       } catch { }
     }
 
-    if (ownerAddress.length == 0)
+    if (ownerAddress.length == 0 || mode != 'out' || balances.length > 0)
       return;
 
     if (seededBalances.current) {
@@ -687,12 +833,14 @@ export default function VaultPage() {
       return;
     }
 
+    setAssetsLoading(true);
     try {
       const balanceData = await RPC.fetchAll((offset, count) => RPC.getAccountBalances(ownerAddress, offset, count));
       if (Array.isArray(balanceData))
         setBalances(balanceData);
     } catch { }
-  }, [ownerAddress]);
+    setAssetsLoading(false);
+  }, [ownerAddress, mode]);
 
   if (ownerAddress.length == 0)
     return <WalletGate />;
@@ -700,7 +848,7 @@ export default function VaultPage() {
   return (
     <Box>
       <WalletHead address={ownerAddress} self={true} search="explorer" />
-      <Vault blockchains={blockchains} assets={balances} blockchain={asset != null ? asset : undefined} initialMode={mode} focusedAsset={focusedAsset} initialBridges={asset != null && Array.isArray(AppData.ssr?.bridges) ? AppData.ssr?.bridges as unknown[] : null} initialWitnessAccounts={Array.isArray(AppData.ssr?.witnessAccounts) ? AppData.ssr?.witnessAccounts as unknown[] : null} onStateChange={onStateChange}></Vault>
+      <Vault blockchains={blockchains} assets={balances} blockchain={asset != null ? asset : undefined} initialMode={mode} focusedAsset={focusedAsset} assetsLoading={assetsLoading} initialBridges={asset != null && Array.isArray(AppData.ssr?.bridges) ? AppData.ssr?.bridges as unknown[] : null} initialWitnessAccounts={Array.isArray(AppData.ssr?.witnessAccounts) ? AppData.ssr?.witnessAccounts as unknown[] : null} onStateChange={onStateChange}></Vault>
     </Box>
   );
 }

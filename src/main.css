@@ -2688,6 +2688,61 @@ button.btn-cta.rt-Button {
   justify-content: center;
 }
 
+.vault-switch {
+  display: flex;
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 4px;
+  gap: 2px;
+  min-width: 0;
+}
+
+.vault-switch .rt-SelectTrigger.vault-switch-seg,
+.vault-switch button.vault-switch-seg {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-2);
+  font: 600 13px var(--sans);
+  cursor: pointer;
+  justify-content: center;
+  padding: 0 12px;
+  gap: 6px;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.vault-switch .rt-SelectTrigger.vault-switch-seg[data-active="true"],
+.vault-switch button.vault-switch-seg[data-active="true"] {
+  background: var(--elev);
+  color: var(--text);
+}
+
+.vault-switch .rt-SelectTrigger.vault-switch-seg:active,
+.vault-switch button.vault-switch-seg:active {
+  transform: scale(0.96);
+}
+
+.vault-switch .rt-SelectTrigger.vault-switch-seg > span {
+  min-width: 0;
+}
+
+.rt-SelectContent.vault-switch-content {
+  width: calc(var(--radix-select-trigger-width) * 2 + 4px);
+}
+
+.radix-themes.light .vault-switch.on-page {
+  background: var(--elev);
+}
+
+.radix-themes.light .vault-switch .rt-SelectTrigger.vault-switch-seg[data-active="true"],
+.radix-themes.light .vault-switch button.vault-switch-seg[data-active="true"] {
+  background: #FFFFFF;
+}
+
 .radix-themes.light .segmented.on-page {
   background: var(--elev);
 }
