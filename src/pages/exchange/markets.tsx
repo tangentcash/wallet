@@ -52,7 +52,6 @@ type CachedBalance = Balance & {
 };
 
 let swapPathTimeoutId: number | null = null;
-let portfolioSyncTimeoutId: number | null = null;
 let toAssetSymbol = (asset: AssetId): string => asset.chain == Chain.policy.TOKEN_NAME && asset.token ? (asset.token || '') : ((asset.token || '') + (asset.chain || ''));
 let processMarketPairs = (data: AggregatedPair[]) => (data || []).map((x) => ({
   pair: x,
@@ -385,15 +384,12 @@ function WalletNavigator(props: {
 }) {
   const priceTick = useDebouncedEventTick('update:trade');
   const seededAssets = useRef<boolean>(props.initialAssets != null);
-  const seededAt = useRef<number>(0);
   const lastAddress = useRef<string | null>(null);
   const spinStart = useRef<number>(0);
   const spinTimeout = useRef<number | undefined>(undefined);
   const [assets, setAssets] = useState<CachedBalance[]>((props.initialAssets ?? []).map((x) => ({ ...x, cached: false })));
   const [loading, setLoading] = useState<boolean>(false);
   const [sync, setSync] = useState(0);
-  const [tipTick, setTipTick] = useState(0);
-  const lastTipTick = useRef(0);
   const beginSpin = () => {
     clearTimeout(spinTimeout.current);
     spinStart.current = Date.now();
@@ -409,7 +405,7 @@ function WalletNavigator(props: {
       setLoading(false);
     }, delay);
   };
-  const equityAssets = useMemo(toEquityAssets(assets, props.todayProfits), [assets, props.todayProfits, sync]);
+  const equityAssets = useMemo(toEquityAssets(assets, props.todayProfits), [assets, props.todayProfits, sync, priceTick]);
   const equity = useMemo((): { previous: BigNumber, current: BigNumber } => {
     return {
       previous: equityAssets.reduce((a, b) => a.plus(b.equity.previous || b.equity.current || new BigNumber(0)), new BigNumber(0)),
@@ -420,20 +416,18 @@ function WalletNavigator(props: {
     const address = props.address;
     if (seededAssets.current && props.initialAssets != null) {
       seededAssets.current = false;
-      seededAt.current = Date.now();
       lastAddress.current = address;
       if (address != null && props.onAssetsChange)
         props.onAssetsChange(assets);
       props.onBalancesSettled?.();
       return;
     }
-    if (sync > 0 && tipTick == lastTipTick.current && lastAddress.current == address) {
+    if (sync > 0 && lastAddress.current == address) {
       if (props.onAssetsChange)
         props.onAssetsChange([...assets]);
       return;
     }
 
-    lastTipTick.current = tipTick;
     const addressChanged = lastAddress.current != address;
     lastAddress.current = address;
     if (address) {
@@ -468,42 +462,7 @@ function WalletNavigator(props: {
     if (lastAddress.current == address)
       props.onBalancesSettled?.();
     setSync(new Date().getTime());
-  }, [props.address, sync, tipTick]);
-  useEffect(() => {
-    let tipTimeout: number | undefined = undefined;
-    const refetchOnTip = () => {
-      clearTimeout(tipTimeout);
-      tipTimeout = window.setTimeout(() => setTipTick((prev) => prev + 1), 750);
-    };
-    window.addEventListener('update:chain', refetchOnTip);
-    return () => {
-      clearTimeout(tipTimeout);
-      window.removeEventListener('update:chain', refetchOnTip);
-    };
-  }, []);
-  useEffect(() => {
-    const updateBalances = () => {
-      if (seededAt.current != 0 && Date.now() - seededAt.current < 3000)
-        return;
-      clearTimeout(portfolioSyncTimeoutId ?? undefined);
-      portfolioSyncTimeoutId = window.setTimeout(() => {
-        portfolioSyncTimeoutId = null;
-        setSync(-1);
-      }, 500);
-    };
-    window.addEventListener('update:order', updateBalances);
-    window.addEventListener('update:pool', updateBalances);
-    window.addEventListener('update:delegated-pool', updateBalances);
-    return () => {
-      window.removeEventListener('update:order', updateBalances);
-      window.removeEventListener('update:pool', updateBalances);
-      window.removeEventListener('update:delegated-pool', updateBalances);
-    };
-  }, [props.address]);
-  useEffect(() => {
-    if (priceTick != 0)
-      setSync(new Date().getTime());
-  }, [priceTick]);
+  }, [props.address, sync]);
   useEffect(() => {
     const refetchEquity = () => setSync(0);
     window.addEventListener('exchange:ready', refetchEquity);
@@ -539,7 +498,8 @@ function WalletAssets(props: {
   readOnly: boolean
 }) {
   const navigate = useNavigate();
-  const equityAssets = useMemo(toEquityAssets(props.assets, props.todayProfits), [props.assets, props.todayProfits]);
+  const priceTick = useDebouncedEventTick('update:trade');
+  const equityAssets = useMemo(toEquityAssets(props.assets, props.todayProfits), [props.assets, props.todayProfits, priceTick]);
   return (
     <Box>
       <div className="card-head" style={{ margin: `4px 2px 10px` }}>
@@ -1383,9 +1343,9 @@ export default function PortfolioPage() {
   const seededWalletLists = useRef<boolean>(AppData.ssr?.accountOrders != null && AppData.ssr?.accountPools != null && AppData.ssr?.accountDelegatedPools != null);
   const [listsBooted, setListsBooted] = useState<boolean>(baseAddress == null || seededWalletLists.current);
   const [balancesSettled, setBalancesSettled] = useState<boolean>(baseAddress == null || seededWalletLists.current);
-  const [moreOrders, setMoreOrders] = useState(AppData.ssr?.accountOrders == null);
-  const [morePools, setMorePools] = useState(AppData.ssr?.accountPools == null);
-  const [moreDelegatedPools, setMoreDelegatedPools] = useState(AppData.ssr?.accountDelegatedPools == null);
+  const [moreOrders, setMoreOrders] = useState(AppData.ssr?.accountOrders == null || AppData.ssr?.accountOrdersMore === true);
+  const [morePools, setMorePools] = useState(AppData.ssr?.accountPools == null || AppData.ssr?.accountPoolsMore === true);
+  const [moreDelegatedPools, setMoreDelegatedPools] = useState(AppData.ssr?.accountDelegatedPools == null || AppData.ssr?.accountDelegatedPoolsMore === true);
   const inflight = useRef(0);
   const ordersSeq = useRef(0);
   const poolsSeq = useRef(0);
@@ -1908,9 +1868,10 @@ export const ssr: SsrPage = {
     const wantPools = view == 'pools';
     const wantDelegatedPools = view == 'delegated-pools';
     const account = params.account ?? AppData.props.account ?? '';
-    const wantWalletLists = account.length > 0 && (view == 'wallet' || view == '');
+    const settledView = view.includes('closed') || view.includes('historic-orders') || view.includes('historic-pools') || view.includes('historic-delegated-pools');
+    const wantWalletLists = account.length > 0 && (view.startsWith('wallet') || view == '');
     const wantSwapHistory = account.length == 0 && (view == 'atomic-router' || view == '');
-    const loadAll = async <T,>(fn: (page: number) => Promise<T[] | null | undefined>): Promise<T[] | null> => {
+    const loadAll = async <T,>(fn: (page: number) => Promise<T[] | null | undefined>): Promise<{ items: T[], more: boolean } | null> => {
       const all: T[] = [];
       for (let page = 0; page < 8; page++) {
         const data = await fn(page);
@@ -1918,11 +1879,11 @@ export const ssr: SsrPage = {
           return null;
         for (const item of data) all.push(item);
         if (data.length < 32)
-          return all;
+          return { items: all, more: false };
       }
-      return null;
+      return { items: all, more: true };
     };
-    const [pairs, balances, pools, delegatedPools, accountOrders, accountPools, accountDelegatedPools, swapHistory] = await Promise.all([
+    const [pairs, balances, pools, delegatedPools, ordersList, poolsList, delegatedList, swapHistory] = await Promise.all([
       wantPairs ? Exchange.marketPairs().catch(() => null) : Promise.resolve(null),
       account.length > 0
         ? Promise.race([
@@ -1932,30 +1893,34 @@ export const ssr: SsrPage = {
         : Promise.resolve(null),
       wantPools ? Exchange.marketPools({ page: 0 }).catch(() => null) : Promise.resolve(null),
       wantDelegatedPools ? Exchange.marketDelegatedPools().catch(() => null) : Promise.resolve(null),
-      wantWalletLists ? loadAll((page) => Exchange.accountOrders({ address: account, page, active: true })).catch(() => null) : Promise.resolve(null),
-      wantWalletLists ? loadAll((page) => Exchange.accountPools({ address: account, page, active: true })).catch(() => null) : Promise.resolve(null),
-      wantWalletLists ? loadAll((page) => Exchange.accountDelegatedPools({ address: account, page, active: true })).catch(() => null) : Promise.resolve(null),
+      wantWalletLists ? loadAll((page) => Exchange.accountOrders({ address: account, page, active: !settledView })).catch(() => null) : Promise.resolve(null),
+      wantWalletLists ? loadAll((page) => Exchange.accountPools({ address: account, page, active: !settledView })).catch(() => null) : Promise.resolve(null),
+      wantWalletLists ? loadAll((page) => Exchange.accountDelegatedPools({ address: account, page, active: !settledView })).catch(() => null) : Promise.resolve(null),
       wantSwapHistory ? Exchange.swapsHistory(0, undefined, ['finalized']).catch(() => null) : Promise.resolve(null)
     ]);
     if (wantPairs && !Array.isArray(pairs))
       return null;
-    if (pairs == null && balances == null && pools == null && delegatedPools == null && accountOrders == null)
+    if (pairs == null && balances == null && pools == null && delegatedPools == null && ordersList == null)
       return null;
     return {
       pairs: Array.isArray(pairs) ? pairs : null,
       balances: Array.isArray(balances) ? balances : null,
       pools: Array.isArray(pools) ? pools : null,
       delegatedPools: Array.isArray(delegatedPools) ? delegatedPools : null,
-      accountOrders: Array.isArray(accountOrders) ? accountOrders : null,
-      accountPools: Array.isArray(accountPools) ? accountPools : null,
-      accountDelegatedPools: Array.isArray(accountDelegatedPools) ? accountDelegatedPools : null,
+      accountOrders: ordersList?.items ?? null,
+      accountOrdersMore: ordersList?.more === true,
+      accountPools: poolsList?.items ?? null,
+      accountPoolsMore: poolsList?.more === true,
+      accountDelegatedPools: delegatedList?.items ?? null,
+      accountDelegatedPoolsMore: delegatedList?.more === true,
       history: Array.isArray(swapHistory) && swapHistory.length > 0 ? swapHistory : null,
       exchange: Exchange.snapshot()
     };
   },
   meta(params, data, query) {
     const view = query.get('view') || '';
-    const metaBaseAddress = (params != null && typeof params.account == 'string' && params.account.length > 0 ? params.account : null) ?? AppData.getWalletAddress() ?? null;
+    const explicitAccount = params != null && typeof params.account == 'string' && params.account.length > 0 ? params.account : null;
+    const metaBaseAddress = explicitAccount ?? AppData.getWalletAddress() ?? null;
     const metaViewer = view == 'router' || view == 'atomic-router' || view == 'pools' || view == 'delegated-pools' || view == 'pairs' ? view : view.startsWith('wallet') ? 'wallet' : metaBaseAddress != null ? 'wallet' : 'atomic-router';
     const walletView = metaViewer == 'wallet';
     const metaHistoric = view.includes('historic-orders') ? 'orders' : view.includes('historic-pools') ? 'pools' : view.includes('historic-delegated-pools') ? 'delegated' : null;
@@ -1977,8 +1942,8 @@ export const ssr: SsrPage = {
     return useSsrPageMeta({
       title: marketsTitle(metaTab, metaViewer, metaHistoric, metaPair, metaBaseAddress),
       description: 'All trading pairs on the Tangent decentralized exchange: live prices, volume and liquidity. Trade and provide liquidity without custody, registration or KYC.',
-      canonical: '/markets',
-      robots: walletView ? 'noindex,nofollow' : null,
+      canonical: explicitAccount != null ? '/markets/' + explicitAccount + (walletView && view.length > 0 && view != 'wallet' ? '?view=' + view : '') : metaViewer == 'wallet' || metaViewer == 'atomic-router' ? '/markets' : '/markets?view=' + metaViewer,
+      robots: walletView && explicitAccount == null ? 'noindex,nofollow' : null,
       image: stats.length > 0 ? stats : null
     });
   }

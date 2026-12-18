@@ -338,6 +338,10 @@ export class Renderer {
     add('/explorer?view=transactions', 'hourly', '0.8', null);
     add('/explorer?view=vaults', 'daily', '0.7', null);
     add('/markets', 'daily', '0.9', null);
+    add('/markets?view=router', 'daily', '0.8', null);
+    add('/markets?view=pairs', 'daily', '0.7', null);
+    add('/markets?view=pools', 'daily', '0.7', null);
+    add('/markets?view=delegated-pools', 'daily', '0.6', null);
     add('/terms-of-use', 'yearly', '0.3', null);
     add('/privacy-policy', 'yearly', '0.3', null);
 
@@ -349,19 +353,31 @@ export class Renderer {
     Exchange.quiet = false;
 
     const native = new AssetId();
+    const listedAssets = new Set<string>([native.handle]);
     add('/token/' + native.handle, 'weekly', '0.8', null);
     if (Array.isArray(chains)) {
       for (const chain of chains) {
         const name = chain != null && typeof chain == 'object' && 'chain' in chain && typeof chain.chain == 'string' ? chain.chain : null;
-        if (name != null && name.length > 0 && name != native.handle)
+        if (name != null && name.length > 0 && name != native.handle && !listedAssets.has(name)) {
+          listedAssets.add(name);
           add('/token/' + encodeURIComponent(name), 'weekly', '0.6', null);
+        }
       }
     }
 
     if (Array.isArray(pairs)) {
       for (const pair of pairs.slice(0, Renderer.sitemapPairs)) {
-        if (pair.primaryAsset != null && pair.secondaryAsset != null)
-          add('/market/' + assetHandleToString(pair.primaryAsset) + '/' + assetHandleToString(pair.secondaryAsset), 'hourly', '0.7', null);
+        if (pair.primaryAsset != null && pair.secondaryAsset != null) {
+          const primary = assetHandleToString(pair.primaryAsset);
+          const secondary = assetHandleToString(pair.secondaryAsset);
+          add('/market/' + primary + '/' + secondary, 'hourly', '0.7', null);
+          for (const handle of [primary, secondary]) {
+            if (handle != null && handle.length > 0 && !listedAssets.has(handle)) {
+              listedAssets.add(handle);
+              add('/token/' + handle, 'weekly', '0.5', null);
+            }
+          }
+        }
       }
     }
 
