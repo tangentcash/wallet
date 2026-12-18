@@ -27,7 +27,7 @@ export function Navbar() {
     return inclusions.map((item) => ({
       ...item,
       selected: match == item,
-      inner: match == item && item.home != segment
+      inner: match == item && item.home != location.pathname
     }));
   }, [location.pathname]);
 
