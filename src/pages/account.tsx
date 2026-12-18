@@ -24,7 +24,6 @@ import { PayDialog, SetupDialog } from "../components/builder";
 import BigNumber from "bignumber.js";
 import InfiniteScroll from 'react-infinite-scroll-component';
 import Icon from "../components/icon";
-import Vault from "../components/vault";
 
 function accountTitle(owner: string, view: string | null, hasAccount: boolean): string {
   if (owner.length < 1)
@@ -52,13 +51,11 @@ export default function AccountPage() {
   const [search, setSearch] = useSearchParams();
   const [loading, setLoading] = useState(false);
   const [nonce, setNonce] = useState(0);
-  const [vaultBlockchain, setVaultBlockchain] = useState<AssetId | null>(null);
   const [verifiedAssetsOnly, setVerifiedAssetsOnly] = useState<boolean>(false);
   const [blockchains, setBlockchains] = useState<any[]>([]);
   const [allAssets, setAllAssets] = useState<any[]>((AppData.ssr?.balances as any[] | undefined) ?? []);
   const [addresses, setAddresses] = useState<any[]>(() => toAddressRows(AppData.ssr?.witnessAccounts));
   const witnessSeed = useRef<any[] | null>((AppData.ssr?.witnessAccounts as any[] | null) ?? null);
-  const vaultWitnessSeed = useRef<any[] | null>((AppData.ssr?.witnessAccounts as any[] | null) ?? null);
   const [program, setProgram] = useState<string | null>(null);
   const [attestations, setAttestations] = useState<any[]>([]);
   const [participation, setParticipation] = useState<any>(null);
@@ -342,22 +339,6 @@ export default function AccountPage() {
     } catch { }
   }, []);
   useEffectAsync(async () => {
-    if (self) {
-      let asset: AssetId | null = null;
-      if (finalizedTransactions.length > 0) {
-        const target = finalizedTransactions[0];
-        const blockchain = blockchains.find((x) => x.chain == target.transaction.asset.chain);
-        if (blockchain != null) {
-          const type = UiUtil.toTransactionType(target.transaction.type);
-          if (blockchain.routing_policy == 'account' ? (type == 'route' || type == 'bind' || type == 'imbind') : (type == 'bind' || type == 'imbind')) {
-            asset = AssetId.fromHandle(target.transaction.asset.chain);
-          }
-        }
-      }
-      setVaultBlockchain(asset);
-    }
-  }, [self, blockchains, finalizedTransactions]);
-  useEffectAsync(async () => {
     const state: { blockId: any, transactionId: any } = { blockId: null, transactionId: null };
     RPC.onNodeEvent = (event) => {
       switch (event.type) {
@@ -553,13 +534,11 @@ export default function AccountPage() {
                 <Button variant="surface" className="btn-block on-page" size="3" mt="4" onClick={() => setPayOpen(true)}>Send to this account</Button>
               }
               {
-                self && (
-                  <Box id="tg-bridge-panel" style={{ marginTop: 18 }}>
-                    <Vault blockchains={blockchains} blockchain={vaultBlockchain || undefined} assets={allAssets} highlight={!assets.length && !loading} initialWitnessAccounts={vaultWitnessSeed.current} actions={
-                      <Button size="3" variant="surface" className="on-page" style={{ flexShrink: 0, height: 'var(--space-7)' }} onClick={() => setPayOpen(true)}>Transfer</Button>
-                    }></Vault>
-                  </Box>
-                )
+                self &&
+                <Flex gap="2" mt="4">
+                  <Button variant="surface" className="on-page" size="3" style={{ flex: 1 }} onClick={() => navigate('/vault')}>Top-up &amp; send</Button>
+                  <Button variant="surface" className="on-page" size="3" style={{ flex: 1 }} onClick={() => setPayOpen(true)}>Transfer &amp; actions</Button>
+                </Flex>
               }
             </Tabs.Content>
             <Tabs.Content value="storage">
@@ -664,7 +643,7 @@ export default function AccountPage() {
               }
               {
                 self &&
-                <Button variant="surface" className="btn-block on-page" size="3" mt="4" onClick={() => setSetupOpen(true)}>Modify account data</Button>
+                <Button variant="surface" className="btn-block on-page" size="3" mt="4" onClick={() => setSetupOpen(true)}>Network participation</Button>
               }
             </Tabs.Content>
           </Tabs.Root>

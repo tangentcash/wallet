@@ -1,6 +1,5 @@
 import { Box, Button, Dialog, Flex, SegmentedControl, Select, Spinner, Text, TextField, Tooltip } from "@radix-ui/themes";
-import { mdiArrowLeft, mdiArrowRight, mdiBankOutline, mdiChartTimelineVariant, mdiChevronDown, mdiLockOutline, mdiListBoxOutline, mdiPlus, mdiRefresh, mdiSwapVertical, mdiWalletOutline } from "@mdi/js";
-import Icon from "../../components/icon";
+import { mdiBankOutline, mdiChartTimelineVariant, mdiChevronDown, mdiLockOutline, mdiListBoxOutline, mdiPlus, mdiRefresh, mdiSwapVertical, mdiWalletOutline, mdiArrowRight } from "@mdi/js";
 import { AssetId, ByteUtil, Chain } from "tangentsdk/algorithm";
 import { UiUtil } from 'tangentsdk/ui';
 import { Whitelist } from 'tangentsdk/whitelist';
@@ -20,12 +19,13 @@ import { AssetImage } from "../../components/asset-image";
 import { AssetName } from "../../components/asset-name";
 import { Builder, PerformerButton } from "./../../components/exchange/performer";
 import { DelegatedPoolView, PoolView, PseudoDelegatedPoolView } from "../../components/exchange/pool";
+import { toFancyMoney, toChainAssetSymbol, toFancyMoneyChain, assetHandleParam, parseAssetRef, assetHandleToString } from "../../core/utils";
 import BigNumber from "bignumber.js";
 import OrderView from "../../components/exchange/order";
 import InfiniteScroll from "react-infinite-scroll-component";
 import AssetSelector from "../../components/exchange/selector";
 import WalletHead from "../../components/wallet-head";
-import { toFancyMoney, toChainAssetSymbol, toFancyMoneyChain, assetHandleParam, parseAssetRef, assetHandleToString } from "../../core/utils";
+import Icon from "../../components/icon";
 
 function marketsTitle(tab: 'trade' | 'swap' | 'earn' | 'wallet', viewer: string, historic: string | null, pair: { primary: AssetId | null, secondary: AssetId | null } | null, baseAddress: string | null): string {
   if (tab == 'swap')
@@ -545,7 +545,7 @@ function WalletAssets(props: {
       <div className="card-head" style={{ margin: `4px 2px 10px` }}>
         <div className="card-title">All assets</div>
         <Tooltip content="Top up your balance from another network">
-          <button className="settled-toggle" onClick={() => navigate('/vault')}>Top-up</button>
+          <button className="settled-toggle" onClick={() => navigate('/vault')}>Top-up &amp; send</button>
         </Tooltip>
       </div>
       {
@@ -788,10 +788,10 @@ function MarketRouter(props: {
   return (
     <Box>
       <div className="card-head" style={{ margin: '4px 2px 10px' }}>
-        <div className="card-title">Simple swap</div>
+        <div className="card-title">Simple swaps</div>
         {
           Exchange.amsContract() && props.onAtomic != null &&
-          <button className="settled-toggle" style={{ color: 'var(--info)', background: 'none' }} onClick={props.onAtomic}>Atomic swap<Icon path={mdiArrowRight} size={0.7}></Icon></button>
+          <button className="settled-toggle" style={{ color: 'var(--info)', background: 'none' }} onClick={props.onAtomic}>Atomic swaps</button>
         }
       </div>
       <div className="swap-box">
@@ -1208,7 +1208,7 @@ function MarketExplorer(props: {
         (props.type == 'pools' || props.type == 'delegated-pools') &&
         <div className="card-head" style={{ margin: '4px 2px 10px' }}>
           <div className="card-title">{ props.type == 'pools' ? 'Liquidity pools' : 'Delegated liquidity' }</div>
-          <button className="settled-toggle" onClick={() => props.setType(props.type == 'pools' ? 'delegated-pools' : 'pools')}>{ props.type == 'pools' ? <><Icon path={mdiArrowLeft} size={0.7}></Icon>Delegated liquidity</> : <>Liquidity pools<Icon path={mdiArrowRight} size={0.7}></Icon></> }</button>
+          <button className="settled-toggle" onClick={() => props.setType(props.type == 'pools' ? 'delegated-pools' : 'pools')}>{ props.type == 'pools' ? 'Delegated liquidity' : 'Liquidity pools' }</button>
         </div>
       }
       {
@@ -1748,7 +1748,7 @@ export default function PortfolioPage() {
               <Box mt="6">
                 <div className="card-head" style={{ margin: '0 2px 10px' }}>
                   <div className="card-title">{ settled ? 'Closed delegated liquidity' : 'Delegated liquidity' }</div>
-                  { !settled && <button className="settled-toggle" onClick={() => setSearch({ view: 'wallet-historic-delegated-pools' })}>History<Icon path={mdiArrowRight} size={0.7}></Icon></button> }
+                  { !settled && <button className="settled-toggle" onClick={() => setSearch({ view: 'wallet-historic-delegated-pools' })}>History</button> }
                 </div>
                 {
                   delegatedPools.length > 0 ?
@@ -1778,7 +1778,7 @@ export default function PortfolioPage() {
               <Box mt="6">
                 <div className="card-head" style={{ margin: '0 2px 10px' }}>
                   <div className="card-title">{ settled ? 'Closed liquidity pools' : 'Liquidity pools' }</div>
-                  { !settled && <button className="settled-toggle" onClick={() => setSearch({ view: 'wallet-historic-pools' })}>History<Icon path={mdiArrowRight} size={0.7}></Icon></button> }
+                  { !settled && <button className="settled-toggle" onClick={() => setSearch({ view: 'wallet-historic-pools' })}>History</button> }
                 </div>
                 {
                   pools.length > 0 ?
@@ -1808,7 +1808,7 @@ export default function PortfolioPage() {
               <Box mt="6">
                 <div className="card-head" style={{ margin: '0 2px 10px' }}>
                   <div className="card-title">{ settled ? 'Order history' : 'Open orders' }</div>
-                  { !settled && <button className="settled-toggle" onClick={() => setSearch({ view: 'wallet-historic-orders' })}>History<Icon path={mdiArrowRight} size={0.7}></Icon></button> }
+                  { !settled && <button className="settled-toggle" onClick={() => setSearch({ view: 'wallet-historic-orders' })}>History</button> }
                 </div>
                 {
                   orders.length > 0 ?
@@ -1842,7 +1842,7 @@ export default function PortfolioPage() {
               <Box>
                 <div className="card-head" style={{ margin: '4px 2px 10px' }}>
                   <div className="card-title">{ historic == 'orders' ? 'Order history' : (historic == 'pools' ? 'Liquidity pools history' : 'Delegated liquidity history') }</div>
-                  <button className="settled-toggle" onClick={() => setSearch({ view: 'wallet' })}><Icon path={mdiArrowLeft} size={0.7}></Icon>Hide</button>
+                  <button className="settled-toggle" onClick={() => setSearch({ view: 'wallet' })}>Hide</button>
                 </div>
                 {
                   historic == 'delegated' &&

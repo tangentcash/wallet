@@ -167,7 +167,7 @@ export function PayDialog(props: { open: boolean, onOpenChange: (open: boolean) 
             <button type="button" style={{ marginLeft: 'auto', background: 'none', border: 0, padding: 0, font: 'inherit', color: 'var(--info)', cursor: 'pointer' }} onClick={() => {
               props.onOpenChange(false);
               navigate('/approve?back=' + encodeURIComponent(props.back != null && props.back.length > 0 ? props.back : '/account'));
-            }}>Custom transaction</button>
+            }}>Approve action</button>
           </Flex>
         </Dialog.Title>
         {
