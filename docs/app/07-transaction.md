@@ -1,4 +1,4 @@
-# Transaction Page
+# Transactions
 
 The transaction element gives a complete view of a single transaction: header badges when collapsed, a full breakdown when expanded. It is used both in the account feed and as a standalone page (`/transaction/<hash>`), reachable from any hash link in the explorer.
 

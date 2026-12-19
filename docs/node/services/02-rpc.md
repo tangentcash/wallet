@@ -1,4 +1,4 @@
-# RPC
+# RPC Service
 
 ## Overview
 

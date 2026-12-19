@@ -51,7 +51,7 @@ export class Connections {
 
 
 const ORIGIN = 'https://tangent.cash';
-const DEFAULT_DESCRIPTION = 'A privacy-focused, non-custodial cryptocurrency exchange built on its own blockchain. Trade securely and anonymously with no KYC or registration required.';
+const DEFAULT_DESCRIPTION = 'A cross-chain DeFi app built on its own public blockchain: swap, trade and earn yield across Bitcoin, Ethereum and more — self-custodial, no accounts, no tracking.';
 
 function escapeAttribute(value: string): string {
   return value
@@ -141,7 +141,7 @@ function homeMeta(data: Record<string, unknown> | null): SsrPageMeta {
   }
 
   return useSsrPageMeta({
-    title: BRAND + ': Buy & Sell Cryptocurrencies / On-chain DEX',
+    title: BRAND + ': The Home of Cross-Chain DeFi',
     description: DEFAULT_DESCRIPTION,
     jsonLd: siteJsonLd(),
     image: stats.length > 0 ? stats : null
@@ -273,7 +273,7 @@ export class Renderer {
       toMarkdown(page.html),
       '',
       '---',
-      `Source: ${BRAND} (${ORIGIN}) — privacy-focused non-custodial cryptocurrency exchange and block explorer.`
+      `Source: ${BRAND} (${ORIGIN}) — cross-chain DeFi app, non-custodial exchange and block explorer.`
     ].join('\n');
     return { text, status: page.meta.notFound ? 404 : 200, route: page.route, ms: Date.now() - start };
   }
@@ -339,6 +339,7 @@ export class Renderer {
     add('/explorer?view=vaults', 'daily', '0.7', null);
     add('/markets', 'daily', '0.9', null);
     add('/markets?view=router', 'daily', '0.8', null);
+    add('/markets?view=atomic-router', 'daily', '0.8', null);
     add('/markets?view=pairs', 'daily', '0.7', null);
     add('/markets?view=pools', 'daily', '0.7', null);
     add('/markets?view=delegated-pools', 'daily', '0.6', null);

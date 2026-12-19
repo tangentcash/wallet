@@ -1,12 +1,97 @@
-site_name: Tangent
+site_name: Tangent Cash
 site_url: https://tangent.cash/docs
 site_description: Documentation for Tangent
 site_dir: 'dist/docs'
 repo_url: https://github.com/tangentcash/
 extra_css:
   - docs.css
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+nav:
+  - Home: index.md
+  - Blockchain:
+      - Blockchain Documentation: blockchain/index.md
+      - Introduction:
+          - blockchain/01-introduction/01-motivation.md
+          - blockchain/01-introduction/02-architecture.md
+          - blockchain/01-introduction/03-glossary.md
+      - Consensus:
+          - blockchain/02-consensus/index.md
+          - blockchain/02-consensus/vdf-and-difficulty.md
+          - blockchain/02-consensus/emission.md
+      - State:
+          - blockchain/03-state/index.md
+          - blockchain/03-state/merkle-and-roots.md
+          - blockchain/03-state/storage-engines.md
+      - Accounts:
+          - blockchain/04-accounts/index.md
+          - blockchain/04-accounts/keys-and-addresses.md
+      - Transactions:
+          - blockchain/05-transactions/index.md
+          - blockchain/05-transactions/gas-and-fees.md
+          - blockchain/05-transactions/execution-and-receipts.md
+          - blockchain/05-transactions/types.md
+      - Programs:
+          - blockchain/06-programs/index.md
+          - blockchain/06-programs/abi-and-addons.md
+      - Bridges:
+          - blockchain/07-bridge/index.md
+          - blockchain/07-bridge/witness-and-attestation.md
+          - blockchain/07-bridge/deposit-lifecycle.md
+          - blockchain/07-bridge/withdraw-lifecycle.md
+          - blockchain/07-bridge/chain-adapters.md
+      - Cryptography:
+          - blockchain/08-cryptography/index.md
+          - blockchain/08-cryptography/hashes-and-encodings.md
+          - blockchain/08-cryptography/signatures.md
+          - MPC:
+              - blockchain/08-cryptography/mpc/index.md
+              - blockchain/08-cryptography/mpc/secp256k1.md
+              - blockchain/08-cryptography/mpc/secp256k1-schnorr.md
+              - blockchain/08-cryptography/mpc/ed25519.md
+              - blockchain/08-cryptography/mpc/ed25519-clsag.md
+      - Economics:
+          - blockchain/09-economics/index.md
+          - blockchain/09-economics/roles-and-rewards.md
+          - blockchain/09-economics/penalties-and-slashing.md
+      - Wire Format: blockchain/10-wire-format.md
+  - Wallet App:
+      - Overview: app/01-overview.md
+      - Getting Started:
+          - Install: app/02-install.md
+          - Wallet Setup: app/03-setup.md
+      - Using the Wallet:
+          - Vaults & Bridges: app/05-bridges.md
+          - Transfers & Signing: app/09-payments.md
+          - Settings: app/04-config.md
+      - Explorer:
+          - Account: app/06-account.md
+          - Transactions: app/07-transaction.md
+          - Blocks: app/08-block.md
+      - Exchange:
+          - Exchange Overview: app/exchange/01-overview.md
+          - Portfolio: app/exchange/02-portfolio.md
+          - Markets: app/exchange/05-explorer.md
+          - Trading Terminal: app/exchange/06-trading.md
+          - Orders: app/exchange/03-order.md
+          - Pools: app/exchange/04-pool.md
+  - Node Operations:
+      - Node Operations: node/index.md
+      - Getting Started:
+          - Install: node/01-install.md
+          - Configuration: node/02-config.md
+          - "CLI & Sandbox": node/03-control.md
+      - Services:
+          - Consensus Service: node/services/01-consensus.md
+          - RPC Service: node/services/02-rpc.md
+          - RPC Reference: node/services/03-rpc-reference.md
+          - Discovery Service: node/services/04-discovery.md
+          - Superchain Service: node/services/05-superchain.md
 theme:
   name: material
+  logo: img/logo.svg
+  favicon: img/logo.svg
   palette:
     - scheme: default
       primary: black
@@ -21,10 +106,32 @@ theme:
         icon: material/lightbulb-outline
         name: Switch to dark mode
 markdown_extensions:
+  - toc:
+      permalink: true
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+  - tables
+  - def_list
+  - attr_list
+  - admonition
+  - md_in_html
+  - pymdownx.arithmatex:
+      generic: true
+  - pymdownx.details
+  - pymdownx.tabbed:
+      alternate_style: true
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
   - pymdownx.highlight:
       anchor_linenums: true
       line_spans: __span
       pygments_lang_class: true
   - pymdownx.inlinehilite
   - pymdownx.snippets
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format

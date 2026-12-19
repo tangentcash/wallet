@@ -1,4 +1,4 @@
-# Pool Window
+# Pools
 
 Pool cards appear on the **Balance** tab of the Home page — under **Liquidity pools** for positions you opened yourself and under **Delegated liquidity** for positions funded into operator-managed vaults — and the **Earn** page's **Liquidity pools** list lets you inspect every LP on the markets with the same expanded window. Collapsed, a card shows the pair, its type and your value; expanded, it opens the full Pool Window.
 

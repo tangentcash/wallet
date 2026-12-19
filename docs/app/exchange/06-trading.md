@@ -1,4 +1,4 @@
-# Trading Page
+# Trading Terminal
 
 The trading terminal opens on any pair from the Trade tab, at `/market/<pay-asset>/<receive-asset>`. Both segments accept a hex asset id or a handle — `BTC` for coins, `TAN:USDC:<contract>` for tokens — so terminal addresses are readable and shareable. The left side is the chart with the market summary cards below it; the right side is the control column with three tabs: **Order**, **Book** and **Logs**. On phones the layout stacks and gains a fourth **Market** tab in front.
 

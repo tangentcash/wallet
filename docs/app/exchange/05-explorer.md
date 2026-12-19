@@ -1,4 +1,4 @@
-# Markets Page
+# Markets
 
 Market discovery happens on the Home page's **Trade** tab: a searchable list of every trading pair on the order book markets, with the tools to create missing ones.
 

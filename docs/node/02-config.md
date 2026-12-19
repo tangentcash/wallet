@@ -1,13 +1,15 @@
-# Config
-An example configuration file that includes all possible fields.
+# Configuration
+An example configuration file that includes all possible fields. Only the keys listed here are read; unknown keys are ignored.
+
+!!! note "Example values are defaults"
+    The JSON below is a complete illustrative file whose values are the built-in defaults for every field, so the field tables that follow list only the type and meaning. One thing to flag up front: out of the box only the consensus service runs (on `0.0.0.0`); **RPC and discovery are disabled and bound to `127.0.0.1`** — the example enables them and sets them to `0.0.0.0` explicitly.
+
 ```json
 {
     "network": "mainnet",
-    "keystate": "./keystate.sk",
-    "encrypted": false,
     "known_nodes": [],
     "bootstrap_nodes": [
-        "https://p2p.tangent.cash:18420?consensus=1"
+        "https://nds.tangent.cash"
     ],
     "consensus": {
         "address": "0.0.0.0",
@@ -16,13 +18,10 @@ An example configuration file that includes all possible fields.
         "max_inbound_connections": 64,
         "max_outbound_connections": 8,
         "inventory_timeout": 300000,
-        "inventory_size": 65536,
+        "inventory_size": 32768,
         "aggregation_cooldown": 2000,
         "aggregation_attempts": 6,
         "coordination_attempts": 15,
-        "dispatch_retry_interval": 120000,
-        "hashes_per_query": 2048,
-        "headers_per_query": 128,
         "reorganizable": false,
         "miner": true,
         "server": true,
@@ -34,19 +33,21 @@ An example configuration file that includes all possible fields.
         "username": null,
         "password": null,
         "sandbox": true,
+        "proxy": false,
         "server": false,
         "logging": true
     },
     "discovery": {
+        "hostname": "selfhost",
         "address": "0.0.0.0",
         "port": 18420,
+        "proxy": false,
         "server": false,
         "logging": true
     },
     "superchain": {
         "polling_frequency": 90000,
-        "cache1_size": 32768,
-        "cache2_size": 131072,
+        "temporary_cache_size": 4096,
         "listener": false,
         "logging": true,
         "protocols": {
@@ -54,12 +55,12 @@ An example configuration file that includes all possible fields.
                 "peers": [
                     {
                         "url": "http://admin:pass@127.0.0.1:8332",
+                        "type": "std",
                         "headers": { "key": "value" },
                         "rps": 2
                     }
                 ],
                 "strategy": {
-                    "props": null,
                     "batching": null,
                     "linker": false,
                     "tip": null
@@ -69,7 +70,7 @@ An example configuration file that includes all possible fields.
     },
     "tcp": {
         "tls_trusted_peers": 100,
-        "mbps_per_socket": 24,
+        "mbps_per_socket": 72,
         "keep_alive": 5000,
         "timeout": 30000
     },
@@ -81,14 +82,13 @@ An example configuration file that includes all possible fields.
         "max_tree_queue_size": 65536,
         "max_tree_vector_size": 48,
         "module_cache_size": 8192,
-        "blob_cache_size": 134217728,
+        "blob_cache_size": 268435456,
         "index_page_size": 65536,
-        "index_cache_size": -2000,
+        "index_cache_size": -65536,
         "flush_threads_ratio": 0.25,
         "compaction_threads_ratio": 0.25,
         "computation_threads_ratio": 0.00,
-        "transaction_to_account_index": true,
-        "transaction_to_rollup_index": true,
+        "transaction_history": true,
         "logging": false
     },
     "logs": {
@@ -103,178 +103,129 @@ An example configuration file that includes all possible fields.
 ```
 ## Basic Configuration
 
-- **network**: `"mainnet"` | `"testnet"` | `"regtest"`
-Specifies the consensus network type. `mainnet` is the main network, `testnet` is for testing purposes, and `regtest` is a local regression test mode.
-- **keystate**: `string`
-Path to the keystate file containing cryptographic keys for data encryption.
-- **keystate_for_encryption**: `string`
-Path to the keystate file that is not encrypted and can be used to create a new keystate with encryption applied.
-- **encrypted**: `boolean`
-Enable encryption of a keystate file that would require a password to be prompted at startup.
-- **known_nodes**: `string[]`
-An array of consensus nodes considered always reachable. Example: `tcp://127.0.0.1:18418`.
-- **bootstrap_nodes**: `string[]`
-An array of discovery nodes used for consensus node discovery.
+| Field | Type | Description |
+|-------|------|-------------|
+| `network` | `"mainnet"` \| `"testnet"` \| `"regtest"` | Consensus network type — `mainnet`, `testnet` for testing, `regtest` for a local regression chain. |
+| `known_nodes` | `string[]` | Consensus nodes treated as always reachable, e.g. `tcp://127.0.0.1:18418`. |
+| `bootstrap_nodes` | `string[]` | Discovery nodes used to find consensus peers on first connect. |
 
 ## Consensus Service Configuration
 
-The consensus section defines how the node participates in achieving agreement on the state of the blockchain:
+The consensus section defines how the node participates in achieving agreement on the state of the blockchain.
 
-- **address**: `string`
-IP address of the consensus server.
-- **port**: `number`
-Port number for the consensus server.
-- **accounts**: `string[]`
-Array of account keys used by the node. If empty, a new random account will be created if none exists. Accepts secret keys and mnemonic phrases.
-- **max_inbound_connections**: `number`
-Limit on incoming connections.
-- **max_outbound_connections**: `number`
-Limit on outgoing connections.
-- **inventory_timeout**: `number (ms)`
-Time-to-live for cached broadcast messages.
-- **inventory_size**: `number`
-Size of the broadcast messages cache.
-- **aggregation_cooldown**: `number (ms)`
-Wait time between MPC aggregation attempts.
-- **aggregation_attempts**: `number`
-Number of MPC aggregation attempts before giving up.
-- **coordination_attempts**: `number`
-Number of MPC coordination attempts before giving up.
-- **dispatch_retry_interval**: `number (ms)`
-Interval for block re-dispatching.
-- **hashes_per_query**: `number`
-Number of hashes requested per P2P query.
-- **headers_per_query**: `number`
-Number of headers requested per P2P query.
-- **reorganizable**: `boolean`
-Enables deep reorganizations that can make the node unresponsive for long periods.
-- **miner**: `boolean`
-Enables block production if one or more accounts are participating in governance.
-- **server**: `boolean`
-Enables a consensus server.
-- **logging**: `boolean`
-Enables logging for consensus-related activities.
+| Field | Type | Description |
+|-------|------|-------------|
+| `address` | `string` | IP address the consensus server binds to. |
+| `port` | `number` | Port for the consensus server. |
+| `accounts` | `string[]` | Account keys used by the node (secret keys or mnemonic phrases). If empty, a random account is created when none exists. |
+| `max_inbound_connections` | `number` | Limit on incoming peer connections. |
+| `max_outbound_connections` | `number` | Limit on outgoing peer connections. |
+| `inventory_timeout` | `number` (ms) | Time-to-live for cached broadcast messages. |
+| `inventory_size` | `number` | Size of the broadcast-message inventory cache. |
+| `aggregation_cooldown` | `number` (ms) | Wait between MPC aggregation attempts. |
+| `aggregation_attempts` | `number` | MPC aggregation attempts before giving up. |
+| `coordination_attempts` | `number` | MPC coordination attempts before giving up. |
+| `reorganizable` | `boolean` | Allow deep reorganizations that can stall the node for long periods. |
+| `miner` | `boolean` | Produce blocks when an account participates in governance. |
+| `server` | `boolean` | Enable the consensus server. |
+| `logging` | `boolean` | Log consensus activity. |
 
 ## RPC Service Configuration
 
-The RPC section defines how external applications can interact with the node:
+The RPC section defines how external applications can interact with the node.
 
-- **address**: `string`
-IP address of the RPC server.
-- **port**: `number`
-Port number for the RPC server.
-- **username**: `string | null`
-Authorization username if not null.
-- **password**: `string | null`
-Authorization password if not null.
-- **sandbox**: `boolean`
-Enables sandbox mode that restricts administrative operations.
-- **logging**: `boolean`
-Enables logging for RPC activities.
+| Field | Type | Description |
+|-------|------|-------------|
+| `address` | `string` | IP address the RPC server binds to. |
+| `port` | `number` | Port for the RPC server. |
+| `username` | `string` \| `null` | Authorization username, when authentication is enabled. |
+| `password` | `string` \| `null` | Authorization password, when authentication is enabled. |
+| `sandbox` | `boolean` | Restrict administrative RPC methods. |
+| `proxy` | `boolean` | Trust forwarding headers (node sits behind a reverse proxy). |
+| `server` | `boolean` | Enable the RPC server. |
+| `logging` | `boolean` | Log RPC activity. |
 
 ## Discovery Service Configuration
 
-The discovery section relates to node discovery on the network:
+The discovery section relates to node discovery on the network.
 
-- **port**: `number`
-Port number for the discovery server.
-- **server**: `boolean`
-Enables a discovery server.
-- **logging**: `boolean`
-Enables logging for discovery activities.
+| Field | Type | Description |
+|-------|------|-------------|
+| `hostname` | `string` | Hostname advertised to peers. `selfhost` resolves to the address a request arrived on. |
+| `address` | `string` | IP address the discovery server binds to. |
+| `port` | `number` | Port for the discovery server. |
+| `proxy` | `boolean` | Treat incoming discovery requests as proxied. |
+| `server` | `boolean` | Enable the discovery server. |
+| `logging` | `boolean` | Log discovery activity. |
 
 ## Superchain Service Configuration
 
-The superchain section relates to interactions with other blockchains:
+The superchain section relates to interactions with other blockchains.
 
-- **polling_frequency**: `number (ms)`
-Frequency of polling for new blocks.
-- **cache1_size**: `number`
-Size of the first cache level.
-- **cache2_size**: `number`
-Size of the second cache level.
-- **listener**: `boolean`
-Enables an array of superchain listeners managed by a consensus server.
-- **logging**: `boolean`
-Enables logging for superchain activities.
+| Field | Type | Description |
+|-------|------|-------------|
+| `polling_frequency` | `number` (ms) | Frequency of polling external chains for new blocks. |
+| `temporary_cache_size` | `number` | Capacity of the transient block-scanning cache. |
+| `listener` | `boolean` | Enable superchain listeners managed by a consensus server. |
+| `logging` | `boolean` | Log superchain activity. |
 
 ### Protocols
 
-- **(network)**:
-  - **peers**: `{ url: string, headers?: Record<string, string>, rps?: number }[]`
-  An array of off-chain relay peer URLs several optional parameters such as headers mapping and RPS limiter.
-  - **strategy.props**: `any`
-  Custom configuration for specific protocol if applicable.
-  - **strategy.batching**: `number | null`
-  Optimizes amount of requests to an off-chain node by fetching more than 1 block per request.
-  - **strategy.linker**: `boolean | null`
-  Instead of going block by block, only scan blocks that certanly contain one or more relevant transactions. Can be much better in terms of requests per day, can be much worse: depends severely on amount and kind of bridge accounts active on-chain. Currently, works only for Solana, will become worse than simple scanning when there are more than 150 bridge accounts.
-  - **strategy.tip**: `number | null`
-  Specifies the initial tip of the chain that the scanner must start from.
+Each supported blockchain is configured under `protocols.<ASSET>` (for example `protocols.BTC`):
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `peers` | `{ url, type?, headers?, rps? }[]` | Off-chain relay endpoints. `url` is required; `type` selects the endpoint kind (empty = standard); `headers` is an optional header map; `rps` is a requests-per-second limiter. |
+| `strategy.batching` | `number` \| `null` | Fetch more than one block per request to cut request count. |
+| `strategy.linker` | `boolean` \| `null` | Scan only blocks that certainly contain a relevant transaction, instead of block-by-block. Much cheaper — or much worse — depending on active bridge accounts. Account-based chains only: EVM (including Tron), Ripple, Stellar, Solana — not UTXO chains, Cardano or Monero. With many active bridge accounts it can fall below plain scanning (~150 on Solana). |
+| `strategy.tip` | `number` \| `null` | Initial chain height the scanner starts from. `null` clears any explicit start. |
 
 ## TCP Configuration
 
-The TCP section configures low-level network settings:
+The TCP section configures low-level network settings.
 
-- **tls_trusted_peers**: `number`
-Number of TLS trusted peers.
-- **mbps_per_socket**: `number (mbps)`
-Maximum bandwidth per socket in Mbps (only applies to download speed).
-- **keep_alive**: `number (ms)`
-Keep-alive interval for TCP connections.
-- **timeout**: `number (ms)`
-General timeout for TCP operations.
+| Field | Type | Description |
+|-------|------|-------------|
+| `tls_trusted_peers` | `number` | Number of TLS trusted peers. |
+| `mbps_per_socket` | `number` (mbps) | Maximum bandwidth per socket, download side only. |
+| `keep_alive` | `number` (ms) | Keep-alive interval for TCP connections. |
+| `timeout` | `number` (ms) | General timeout for TCP operations. |
 
 ## Storage Configuration
 
-The storage section defines how data is stored and managed:
+The storage section defines how data is stored and managed.
 
-- **path**: `string`
-The base path for all storage-related files.
-- **module_cache_path**: `string | null`
-Cache path of compiled VM byte code for smart contracts.
-- **optimization**: `"speed" | "safety"`
-Storage integrity vs performance. Safety mode is very conservative.
-- **checkpoint_size**: `number`
-Max reorganization depth (in blocks) before reaching deep reorganization.
-- **max_tree_queue_size**: `number`
-Size of the tree cache queue that affects JSON parser performance significantly as well as memory usage (inverse correlation).
-- **max_tree_vector_size**: `number`
-Size of the each element in tree queue cache.
-- **module_cache_size**: `number`
-Size of the module cache.
-- **blob_cache_size**: `number (bytes)`
-Rocksdb LRU cache size.
-- **index_page_size**: `number`
-Sqlite page_size value.
-- **index_cache_size**: `number`
-Sqlite cache_size value.
-- **flush_threads_ratio**: `number`
-Rocksdb ratio of threads dedicated to flushing data.
-- **compaction_threads_ratio**: `number`
-Rocksdb ratio of threads dedicated to compaction.
-- **computation_threads_ratio**: `number`
-Scheduler ratio of threads dedicated to computation. Zero will allocate threads without relying on Rocksdb threads count.
-- **transaction_to_account_index**: `boolean`
-Enables account transactions indexer (possible to query all transactions relevant to an account).
-- **transaction_to_rollup_index**: `boolean`
-Enables internal transactions indexer (transactions inside a rollup transaction).
-- **logging**: `boolean`
-Enables logging for storage activities.
+| Field | Type | Description |
+|-------|------|-------------|
+| `path` | `string` | Base path for all storage files. |
+| `module_cache_path` | `string` \| `null` | Cache path for compiled VM bytecode. |
+| `optimization` | `"speed"` \| `"safety"` | Integrity vs performance; `safety` is very conservative. |
+| `checkpoint_size` | `number` | Max reorganization depth (blocks) before deep reorg is required. |
+| `max_tree_queue_size` | `number` | Tree cache queue size — strongly affects JSON parser performance and memory (inverse correlation). |
+| `max_tree_vector_size` | `number` | Capacity of each element in the tree queue cache. |
+| `module_cache_size` | `number` | Module cache size. |
+| `blob_cache_size` | `number` (bytes) | RocksDB LRU cache size. |
+| `index_page_size` | `number` | SQLite `page_size`. |
+| `index_cache_size` | `number` | SQLite `cache_size`. |
+| `flush_threads_ratio` | `number` | RocksDB thread ratio for flushing. |
+| `compaction_threads_ratio` | `number` | RocksDB thread ratio for compaction. |
+| `computation_threads_ratio` | `number` | Scheduler thread ratio for computation; `0` allocates threads independently of RocksDB's thread count. |
+| `transaction_history` | `boolean` | Index account transaction history (all transactions relevant to an account, including inside rollups). |
+| `logging` | `boolean` | Log storage activity. |
 
 ## Logs Configuration
 
-The logs section configures logging behavior:
+The logs section configures logging behavior.
 
-- **info**: `null`
-The file path of info level logs.
-- **error**: `null`
-The file path of error level logs.
-- **query**: `null`
-The file path of query level logs.
-- **archive_size**: `number (bytes)`
-Min log file size eligible to be packed in a historic log.
-- **archive_repack_interval**: `number (ms)`
-Interval for repacking log files into a historic log.
-- **control_logging**: `false`
-Enables control logging of internal tasks.
+| Field | Type | Description |
+|-------|------|-------------|
+| `info` | `string` \| `null` | File path for info-level logs. |
+| `error` | `string` \| `null` | File path for error-level logs. |
+| `query` | `string` \| `null` | File path for query-level logs. |
+| `archive_size` | `number` (bytes) | Minimum log file size eligible to be packed into a historic log. |
+| `archive_repack_interval` | `number` (ms) | Interval for repacking log files into a historic log. |
+| `control_logging` | `boolean` | Enable control logging of internal tasks. |
+
+## Keystore
+
+The validator keystore (account signing keys and peer secrets) is **not** configured through this file. It is encrypted with a password supplied at startup — either piped on stdin or entered at the interactive prompt — rather than stored in `node.json`.

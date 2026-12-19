@@ -1,4 +1,4 @@
-# Block Page
+# Blocks
 
 The Block page (`/block/<number>`) shows the full internals of one block: identifiers, proofs, roots and consensus metrics. The header carries the block number, a `CONFIRMATIONS` badge and arrows to walk to the previous/next block.
 

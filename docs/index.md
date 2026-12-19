@@ -6,7 +6,7 @@ Tangent is a decentralized cross-chain smart contract execution layer and this d
 
 Ready to dive in?
 
-1. **Developers**: Start with the [Wallet App Guide](app/01-overview.md) or explore our [Blockchain Documentation](blockchain/01-motivation.md).
+1. **Developers**: Start with the [Wallet App](app/01-overview.md) or explore our [Blockchain Documentation](blockchain/index.md).
 2. **Node Operators**: Head straight to the [Node Operations Guide](node/01-install.md).
 3. **Users**: Download and set up the [Wallet App](app/01-overview.md) to begin your journey with Tangent.
 

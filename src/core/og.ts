@@ -158,7 +158,7 @@ function buildSvg(subject: OgSubject): string {
     '<rect width="1200" height="630" fill="#0B0D0C"/>',
     '<rect width="1200" height="630" fill="url(#dots)"/>',
     `<svg x="64" y="44" width="80" height="80" viewBox="0 0 640 640">${faviconInner}</svg>`,
-    '<text x="164" y="101" font-family="Inter" font-weight="700" font-size="44" fill="#F2F4F3">Tangent</text>',
+    '<text x="164" y="101" font-family="Inter" font-weight="700" font-size="44" fill="#F2F4F3">Tangent Cash</text>',
     '<text x="1136" y="98" text-anchor="end" font-family="Inter" font-weight="400" font-size="26" fill="#71766F">tangent.cash</text>',
     '<rect x="64" y="152" width="1072" height="5" fill="url(#rule)"/>',
     titleElements,
@@ -166,7 +166,7 @@ function buildSvg(subject: OgSubject): string {
     ...statsElements,
     `<rect x="64" y="540" height="54" rx="27" width="${chipWidth.toFixed(1)}" fill="#F2F4F3" fill-opacity="0.07"/>`,
     `<text x="92" y="576" font-family="Inter" font-weight="400" font-size="25" fill="#B0F406">${escapeXml(category)}</text>`,
-    '<text x="1136" y="576" text-anchor="end" font-family="Inter" font-weight="400" font-size="24" fill="#71766F">Non-custodial · No KYC · No accounts</text>',
+    '<text x="1136" y="576" text-anchor="end" font-family="Inter" font-weight="400" font-size="24" fill="#71766F">Non-custodial · Cross-chain · No accounts</text>',
     '</svg>'
   ].join('');
 }

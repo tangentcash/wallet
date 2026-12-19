@@ -127,7 +127,7 @@ export const ssr: SsrPage = {
     const short = UiUtil.toAddress(hashcode, 12);
     return useSsrPageMeta({
       title: 'Program ' + short,
-      description: `Witness program ${short} on the Tangent blockchain: code, storage slots and linked accounts on Tangent.`,
+      description: `Witness program ${short} on the Tangent blockchain: code, storage slots and linked accounts.`,
       canonical: '/program/' + hashcode,
       image: null
     });

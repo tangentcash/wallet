@@ -334,7 +334,7 @@ export const ssr: SsrPage = {
     const count = block.transaction_count;
     return useSsrPageMeta({
       title: 'Block #' + number,
-      description: `Block #${number} on the Tangent blockchain${count != null ? ` containing ${UiUtil.toCount('transaction', count)}` : ''}. View the block hash, transactions and confirmations on Tangent.`,
+      description: `Block #${number} on the Tangent blockchain${count != null ? ` containing ${UiUtil.toCount('transaction', count)}` : ''}. View the block hash, transactions and confirmations.`,
       canonical: '/block/' + number,
       robots: 'noindex',
       image: typeof block.hash == 'string' ? [{ label: 'Block hash', value: UiUtil.toAddress(block.hash) }] : null

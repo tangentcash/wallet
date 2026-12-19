@@ -393,9 +393,7 @@ export default function AccountPage() {
 
   return (
     <Box>
-      <h1 className="page-h1-sr">{ownerAddress.length > 0 ? 'Account balance on Tangent' : 'Tangent wallet account'}</h1>
       <WalletHead address={ownerAddress} self={self} search="explorer" onVerifiedChange={setVerifiedAssetsOnly} />
-
       {
         loading && !assets.length && !transactions.length &&
         <>

@@ -1,4 +1,4 @@
-# Account Page
+# Account
 
 The account page (`/account`, or `/account/<address>` for any other account) shows the selected account's balance, its addresses, on-chain participation records and a live transaction feed.
 

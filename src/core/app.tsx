@@ -922,7 +922,7 @@ export class AppData {
   }
 }
 
-export const BRAND = 'Tangent';
+export const BRAND = 'Tangent Cash';
 export const ROUTE_DEFS: { id: string, path: string }[] = [
   { id: 'home', path: '/' },
   { id: 'settings', path: '/settings' },

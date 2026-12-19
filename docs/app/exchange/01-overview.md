@@ -1,4 +1,4 @@
-# Overview
+# Exchange Overview
 
 The trading interface is Tangent's decentralized exchange front-end: a fully on-chain order book plus concentrated liquidity pools, with settlement handled by market smart contracts on the blockchain itself. While the rest of the wallet talks to the node RPC, the DEX interface reads from the **Exchange RPC** — a read-only indexer — and submits orders through ordinary wallet transactions. The Exchange RPC endpoint can be replaced with your own instance (*More → Network*) to be fully independent.
 

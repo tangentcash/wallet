@@ -737,19 +737,6 @@ button.btn-brand:disabled, button.btn-ghost:disabled {
   letter-spacing: -0.025em;
 }
 
-.page-h1-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
-
 .page-sub {
   color: var(--text-2);
   font-size: 13px;

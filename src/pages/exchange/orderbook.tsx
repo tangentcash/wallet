@@ -211,8 +211,8 @@ function ObHeroTitle(props: {
           </span>
         }
         { props.pair?.secondaryAsset != null && props.pair.secondaryAsset.chain != Chain.policy.TOKEN_NAME && props.pair.primaryAsset?.chain == Chain.policy.TOKEN_NAME ?
-          <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>Inv.<AssetName asset={props.pair.secondaryAsset} size="4" weight="bold" tokenOnly style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden' }}></AssetName></div> :
-          <div style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden' }}><AssetName asset={props.pair?.primaryAsset || undefined} size="4" weight="bold" tokenOnly style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden' }}></AssetName>{ props.pair != null && props.pair.secondaryBase == null && props.pair.secondaryAsset ? ' in ' + (props.pair.secondaryAsset.token || props.pair.secondaryAsset.chain) : '' }</div> }
+          <h1 style={{ margin: 0, minWidth: 0, display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}>Inv.<AssetName asset={props.pair.secondaryAsset} size="4" weight="bold" tokenOnly style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden' }}></AssetName></h1> :
+          <h1 style={{ margin: 0, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden' }}><AssetName asset={props.pair?.primaryAsset || undefined} size="4" weight="bold" tokenOnly style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden' }}></AssetName>{ props.pair != null && props.pair.secondaryBase == null && props.pair.secondaryAsset ? ' in ' + (props.pair.secondaryAsset.token || props.pair.secondaryAsset.chain) : '' }</h1> }
       </div>
       <div className="hero-num" style={{ fontSize: 34 }}>{ toFancyMoney(props.pair?.secondaryAsset || null, close) }</div>
       <div className="ob-delta-row">
@@ -822,7 +822,6 @@ export default function OrderbookPage() {
   const vTab = AppData.isSSR() ? 'book' : mobile ? tab : (tab == 'info' ? 'maker' : tab);
   return (
     <Box width="100%" mx="auto" className={mobile ? undefined : 'term-grid'}>
-      <h1 className="page-h1-sr">{pair?.primaryAsset != null && pair.secondaryAsset != null ? UiUtil.toAssetSymbol(pair.primaryAsset) + '/' + UiUtil.toAssetSymbol(pair.secondaryAsset) + ' orderbook' : 'Orderbook'}</h1>
       {
         mobile &&
         <ObHeroTitle store={scrubStore} pair={pair}></ObHeroTitle>
@@ -947,7 +946,7 @@ export const ssr: SsrPage = {
       });
     return useSsrPageMeta({
       title: symbol + ' Orderbook',
-      description: `Trade ${symbol} on the Tangent decentralized exchange: live order book, depth chart, trade history and instant swaps. Non-custodial, no KYC.`,
+      description: `Trade ${symbol} on the Tangent decentralized exchange: live order book, depth chart, trade history and instant swaps. Non-custodial, open to anyone.`,
       canonical: '/market/' + assetHandleToString(pair.primaryAsset) + '/' + assetHandleToString(pair.secondaryAsset),
       jsonLd: breadcrumbJsonLd([
         { name: 'Home', path: '/' },

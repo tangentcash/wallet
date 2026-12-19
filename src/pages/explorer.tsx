@@ -302,7 +302,6 @@ export default function ExplorerPage() {
 
   return (
     <Box>
-      <h1 className="page-h1-sr">Tangent blockchain explorer</h1>
       <WithdrawDialog open={withdrawTarget != null} onOpenChange={(open) => { if (!open) setWithdrawTarget(null); }} asset={withdrawTarget?.asset ?? null} vault={withdrawTarget?.vault ?? ''} fee={withdrawTarget?.fee ?? null} balance={null} back={search.toString().length > 0 ? '/explorer?' + search.toString() : '/explorer'} />
       <RouteSenderDialog open={claimTarget != null} onOpenChange={(open) => { if (!open) setClaimTarget(null); }} asset={asset} bridgeHash={claimTarget || ''} back={search.toString().length > 0 ? '/explorer?' + search.toString() : '/explorer'} />
       <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '16px 18px' }}>
@@ -310,7 +309,7 @@ export default function ExplorerPage() {
           <Icon path={mdiLayersOutline} size={1.2} style={{ color: 'var(--lime)' }}></Icon>
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="num" style={{ fontSize: 22, fontWeight: 800 }}>Height { UiUtil.toValue(null, blockNumber, false, false) }</div>
+          <h1 className="num" style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>Height { UiUtil.toValue(null, blockNumber, false, false) }</h1>
           <div className="tiny dim">live chain state</div>
         </div>
         <span className="badge ok">LIVE</span>

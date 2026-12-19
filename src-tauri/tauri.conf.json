@@ -33,8 +33,8 @@
     "license": "MIT",
     "copyright": "© 2026 Tangent Cash",
     "category": "Finance",
-    "shortDescription": "Privacy-focused, non-custodial cryptocurrency wallet and on-chain DEX.",
-    "longDescription": "Tangent Cash is a privacy-focused, non-custodial cryptocurrency wallet and exchange built on its own blockchain. Manage accounts, send and receive funds, trade on-chain across chains, and monitor the network — without KYC or registration. Connect to a public node or verify everything through your own self-hosted node.",
+    "shortDescription": "A cross-chain DeFi wallet and on-chain DEX with self-custody.",
+    "longDescription": "Tangent Cash is a non-custodial cryptocurrency wallet and cross-chain DeFi app built on its own blockchain. Manage accounts, send and receive funds, trade and provide liquidity across chains, and monitor the network. Connect to a public node or verify everything through your own self-hosted node.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

@@ -13,7 +13,7 @@ import { mdiMagnify } from "@mdi/js";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { BookingUI } from "./swap";
 import { ViewLinks } from "../../components/view-links";
-import { AppStorage } from "../../core/storage";
+import { AppStorage, StorageField } from "../../core/storage";
 import { AlertBox, AlertType } from "../../components/alert";
 import { AssetImage } from "../../components/asset-image";
 import { AssetName } from "../../components/asset-name";
@@ -494,12 +494,17 @@ function WalletNavigator(props: {
 }
 function WalletAssets(props: {
   assets: CachedBalance[],
+  verifiedOnly: boolean,
   todayProfits: boolean,
   readOnly: boolean
 }) {
   const navigate = useNavigate();
   const priceTick = useDebouncedEventTick('update:trade');
-  const equityAssets = useMemo(toEquityAssets(props.assets, props.todayProfits), [props.assets, props.todayProfits, priceTick]);
+  const visibleAssets = useMemo(() => props.verifiedOnly ? props.assets.filter((x) => {
+    const contractAddress = Whitelist.contractAddressOf(x.asset);
+    return !!contractAddress && !Whitelist.fake(x.asset, contractAddress);
+  }) : props.assets, [props.assets, props.verifiedOnly]);
+  const equityAssets = useMemo(toEquityAssets(visibleAssets, props.todayProfits), [visibleAssets, props.todayProfits, priceTick]);
   return (
     <Box>
       <div className="card-head" style={{ margin: `4px 2px 10px` }}>
@@ -516,7 +521,17 @@ function WalletAssets(props: {
         )
       }
       {
-        props.assets.length > 0 && !equityAssets.length &&
+        props.verifiedOnly && props.assets.length > 0 && !visibleAssets.length &&
+        <div className="card fx-in">
+          <div className="empty">
+            <div className="art"><Icon path={mdiBankOutline} size={1.4}></Icon></div>
+            <h4>Assets hidden</h4>
+            <p>Only verified assets are shown. Turn the filter off in the wallet menu to see the rest.</p>
+          </div>
+        </div>
+      }
+      {
+        visibleAssets.length > 0 && !equityAssets.length &&
         <div className="card fx-in">
           <div className="empty">
             <div className="art"><Icon path={mdiBankOutline} size={1.4}></Icon></div>
@@ -1313,6 +1328,7 @@ export default function PortfolioPage() {
   }
   const [viewPull, setViewPull] = useState(0);
   const [assets, setAssets] = useState<CachedBalance[]>(((AppData.ssr?.balances as CachedBalance[] | null | undefined) ?? []).map((x) => ({ ...x, cached: false })));
+  const [verifiedOnly, setVerifiedOnly] = useState<boolean>(() => AppStorage.get(StorageField.VerifiedAssetsOnly) === true);
   const [viewer, setViewer] = useState<MarketView>(() => {
     const view = search.get('view');
     if (view == 'router' || view == 'atomic-router' || view == 'pools' || view == 'delegated-pools' || view == 'pairs')
@@ -1631,9 +1647,8 @@ export default function PortfolioPage() {
   }, []);
   return (
     <Box pb="2">
-      <h1 className="page-h1-sr">Buy and sell cryptocurrencies on Tangent</h1>
       <Box>
-        <WalletHead address={baseAddress} self={!readOnly} search="market" equity={{
+        <WalletHead address={baseAddress} self={!readOnly} search="market" onVerifiedChange={setVerifiedOnly} equity={{
           assets: equityAssets,
           current: displayAsset,
           onSelect: async (symbol) => {
@@ -1690,7 +1705,7 @@ export default function PortfolioPage() {
         {
           viewer == 'wallet' && (baseAddress == null || (listsBooted && balancesSettled)) &&
           <Box>
-            { historic == null && <WalletAssets assets={assets} todayProfits={todayProfits} readOnly={readOnly}></WalletAssets> }
+            { historic == null && <WalletAssets assets={assets} verifiedOnly={verifiedOnly} todayProfits={todayProfits} readOnly={readOnly}></WalletAssets> }
             {
               historic == null && assetsReady && !assets.length &&
               <Box>
@@ -1941,8 +1956,8 @@ export const ssr: SsrPage = {
 
     return useSsrPageMeta({
       title: marketsTitle(metaTab, metaViewer, metaHistoric, metaPair, metaBaseAddress),
-      description: 'All trading pairs on the Tangent decentralized exchange: live prices, volume and liquidity. Trade and provide liquidity without custody, registration or KYC.',
-      canonical: explicitAccount != null ? '/markets/' + explicitAccount + (walletView && view.length > 0 && view != 'wallet' ? '?view=' + view : '') : metaViewer == 'wallet' || metaViewer == 'atomic-router' ? '/markets' : '/markets?view=' + metaViewer,
+      description: 'All trading pairs on the Tangent decentralized exchange: live prices, volume and liquidity. Trade and provide liquidity with self-custody — no account required.',
+      canonical: explicitAccount != null ? '/markets/' + explicitAccount + (walletView && view.length > 0 && view != 'wallet' ? '?view=' + view : '') : view == 'router' || view == 'atomic-router' || view == 'pools' || view == 'delegated-pools' || view == 'pairs' ? '/markets?view=' + view : '/markets',
       robots: walletView && explicitAccount == null ? 'noindex,nofollow' : null,
       image: stats.length > 0 ? stats : null
     });

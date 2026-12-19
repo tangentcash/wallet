@@ -1,4 +1,4 @@
-# Portfolio Page
+# Portfolio
 
 The Home page doubles as the portfolio: four tabs — **Balance**, **Swap**, **Trade** and **Earn** — cover your positions, market discovery, exchanges and liquidity provision. Your account chip in the header opens the account selector, and any other account's portfolio can be displayed too (`/markets/<address>`, or paste an address in the account search).
 
@@ -9,10 +9,15 @@ Every view and every form field lives in the URL, both consumed and updated as y
 | Tab | `view` | Parameters |
 |---|---|---|
 | Balance | `wallet` | — |
+| ↳ delegated-liquidity history | `wallet-historic-delegated-pools` | — |
+| ↳ liquidity-pool history | `wallet-historic-pools` | — |
+| ↳ order history | `wallet-historic-orders` | — |
 | Swap | `router` | `in`, `out` — asset handles or ids; `amount` — amount to pay; `slippage` — max slippage in `[0, 1]` |
 | Atomic swap | `atomic-router` | `in`, `out`, `amount`, `slippage`, `address` — external receiver address |
 | Trade | `pairs` | `term` — search term |
 | Earn | `delegated-pools` / `pools` | — |
+
+`wallet` and its `wallet-historic-*` variants are only meaningful for a connected (or explicitly viewed) account; without one, the page opens on `atomic-router`.
 
 ## Trade Tab
 

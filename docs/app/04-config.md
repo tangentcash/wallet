@@ -1,4 +1,4 @@
-# Settings Page
+# Settings
 
 The Settings page (the **More** tab of the navigation bar) collects everything about the client itself: wallet management, backups, appearance and RPC server settings.
 
@@ -47,6 +47,14 @@ The first row shows the active account. The dropdown lists every account stored 
 A switch toggles between the dark theme (the default) and the light theme for bright rooms.
 
 ![Light theme](./../assets/04-config/5.png)
+
+### Cookies
+
+A switch to disable cookies. The app only ever stores two non-secret preference cookies (the last address you browsed and your display currency, used to pre-render personalized pages); turning this on clears any stored cookies and stops the app storing them while it stays on.
+
+### Legal & documentation
+
+A dropdown with **Terms of use**, **Privacy policy**, **Documentation** (`tangent.cash/docs`) and **Source code** (`github.com/tangentcash`).
 
 ### Version
 

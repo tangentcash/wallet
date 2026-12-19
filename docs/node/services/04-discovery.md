@@ -1,4 +1,4 @@
-# Discovery
+# Discovery Service
 
 The Discovery Service is a crucial component that facilitates the identification and communication between nodes in a distributed network. It operates by running an HTTP server that accepts GET requests, providing a mechanism to retrieve a list of URLs pointing to nodes with specific capabilities.
 
@@ -19,7 +19,7 @@ The Discovery Service supports several query parameters that allow clients to fi
 
 | Parameter     | Type   | Description                                                                 | Values/Format                    |
 |---------------|--------|-----------------------------------------------------------------------------|----------------------------------|
-| `port`        | string | Specifies which port information to return.                                  | `"consensus"` \| `"discovery"` \| `"rpc"` |
+| `port`        | string | Specifies which port information to return.                                  | `"consensus"` \| `"discovery"` \| `"rpc"` (default `consensus`) |
 | `consensus`   | int    | Indicates whether the node runs a consensus service.                          | `1` (true) \| `0` (false)       |
 | `discovery`   | int    | Indicates whether the node runs a discovery service.                           | `1` (true) \| `0` (false)       |
 | `superchain`  | int    | Indicates whether the node runs a superchain service.                         | `1` (true) \| `0` (false)       |
@@ -27,8 +27,9 @@ The Discovery Service supports several query parameters that allow clients to fi
 | `production`  | int    | Indicates whether the node is a block producer.                               | `1` (true) \| `0` (false)       |
 | `participation`| int   | Indicates whether the node is a bridge participant.                       | `1` (true) \| `0` (false)       |
 | `attestation` | int    | Indicates whether the node is a bridge attester.                           | `1` (true) \| `0` (false)       |
-| `offset`      | number | Specifies the offset for pagination, determining where to start returning results. | Any non-negative integer        |
-| `count`       | number | Specifies the maximum number of results to return.                              | Any positive integer            |
+| `count`       | number | Maximum number of results to return.                                         | Positive integer up to the server's `items_per_query` limit (512 by default); exceeding it returns HTTP 400 |
+
+Results are **sampled**, not paginated: there is no `offset` parameter — each call returns up to `count` matching nodes drawn from the node's view of the network, so repeated calls spread across the peer set on their own.
 
 ## Example Request
 
@@ -56,8 +57,8 @@ The term **`selfhost`** is a specific hostname that must be interpreted as the a
 ## Usage Scenarios
 
 1. **Node Discovery**: Clients can use the Discovery Service to find available nodes for connecting and participating in the network.
-2. **Service Filtering**: By specifying service-related parameters (e.g., `consensus`, `rpc`), clients can target nodes with specific functionalities.
-3. **Pagination**: The `offset` and `count` parameters enable efficient handling of large networks by allowing clients to retrieve results in manageable chunks.
+2. **Service Filtering**: By specifying service-related parameters (e.g. `consensus`, `rpc`), clients can target nodes with specific functionalities.
+3. **Result Sizing**: The `count` parameter bounds how many nodes a single call returns; the service samples the matching peer set rather than paginating it.
 
 ## Best Practices
 

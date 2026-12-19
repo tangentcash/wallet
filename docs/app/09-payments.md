@@ -1,10 +1,10 @@
-# Payment Page
+# Transfers & Signing
 
 Every transaction the network understands is composed in a dedicated dialog and finished on the **Approve** page. There is no single "payment screen" anymore — the composer that fits the action opens where you need it, and all of them converge on the same review-and-sign flow.
 
-# Composers
+## Composers
 
-## Transfer
+### Transfer
 
 The transfer dialog sends tokens to one or more accounts in a single transaction. It opens from the account page and from any *Send* action.
 
@@ -18,7 +18,7 @@ The `+` button appends another recipient block; `-` removes it. Every recipient 
 
 ![Multiple recipients](./../assets/09-payments/4.png)
 
-## Account Setup
+### Account Setup
 
 The account setup composer is opened from *Data → Modify account data* on the account page and has five sections — **Production**, **Participation**, **Attestations**, **Vaults**, **Migrations**. Every control defaults to *unchanged*, so a setup transaction only alters what you explicitly touch, and multiple changes batch into one transaction.
 
@@ -28,11 +28,11 @@ The account setup composer is opened from *Data → Modify account data* on the 
 - **Vaults** — *allocate a vault* for a chosen blockchain: set the **security level** — the number of participants required to run the vault — and the withdrawal **fee rate** in the chain's native token. Subwindows can be cancelled before review.
 - **Migrations** — when a vault's relay transaction failed because of a specific participant, add a migration subwindow: enter the **failed transaction hash** and the **participant to replace**; the migration swaps the faulty member out so the vault can continue.
 
-## Vault Deposits and Withdrawals
+### Vault Deposits and Withdrawals
 
 Claim-address registration and withdrawals reuse dedicated dialogs — see the [Bridges page](05-bridges.md).
 
-# Approve Page
+## Approve page
 
 Every composer ends here: the transaction is packed into the page URL, decoded, simulated and signed. The Approve page also stands alone — paste a pre-built transaction (hex) or load it from a file, and it becomes reviewable and signable, with the paying asset from the file replaced by the asset you select, so approvals always align with the balances you actually hold.
 

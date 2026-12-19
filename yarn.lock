@@ -4812,7 +4812,7 @@ superstruct@^2.0.2:
 
 "tangentsdk@https://github.com/tangentcash/sdk.git":
   version "1.0.0"
-  resolved "https://github.com/tangentcash/sdk.git#0843ffa5c19b2845928a98a7bd4bf2ec89accdb7"
+  resolved "https://github.com/tangentcash/sdk.git#c235c14cf5f97b252f1b10478d576a6cf69128bc"
   dependencies:
     "@ethersproject/random" "5.8.0"
     "@noble/hashes" "1.8.0"

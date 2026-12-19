@@ -1,4 +1,4 @@
-# Order Window
+# Orders
 
 Orders live on the **Balance** tab of the Home page: the **Open orders** section lists live orders, and the `History` toggle switches to settled and cancelled ones. Each order is a collapsed card showing the pair, side, price and fill progress; expanding it opens the full Order Window. Some fields only appear for order types that use them.
 

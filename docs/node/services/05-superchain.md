@@ -1,4 +1,4 @@
-# Superchain
+# Superchain Service
 
 ## Overview
 The superchain service is an integral internal component designed to efficiently monitor and interact with various blockchains. This service plays a crucial role in ensuring the smooth processing of off-chain transactions and maintaining the integrity of on-chain bridges. By providing real-time updates and supporting complex transaction building, it acts as the backbone for seamless blockchain interactions within our ecosystem.

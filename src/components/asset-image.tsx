@@ -14,7 +14,9 @@ export function AssetImage(props: { asset?: AssetId, size?: string, iconSize?: s
   }
 
   const fake = Whitelist.fake(props.asset);
+  const target = fake ? null : UiUtil.toAssetSymbol(props.asset);
+  const image = fake || !target || target == '?' ? undefined : `/asset/${target.toLowerCase()}.svg`;
   return (
-    <Avatar size={size} radius="full" className="asset-avatar" fallback={UiUtil.toAssetFallback(props.asset)} src={fake ? undefined : UiUtil.toAssetImage(props.asset)} style={style} />
+    <Avatar size={size} radius="full" className="asset-avatar" fallback={UiUtil.toAssetFallback(props.asset)} src={image} style={style} />
   )
 }

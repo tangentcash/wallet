@@ -203,7 +203,7 @@ export default function TokenPage() {
         !isCoin && witness == null && asset.chain != Chain.policy.TOKEN_NAME &&
         <div className="callout warn" style={{ marginTop: 14 }}>
           <Icon path={mdiAlertCircleOutline} size={1}></Icon>
-          <span>No witness registration found for this asset — it either pre-dates witness records or was never registered on Tangent.</span>
+          <span>No witness registration found for this asset — it either pre-dates witness records or was never registered.</span>
         </div>
       }
       {
@@ -285,7 +285,7 @@ export const ssr: SsrPage = {
     const isCoin = asset.token == null;
     const holders = data?.holders != null ? new BigNumber(data.holders as string) : null;
     const witness = data?.witness != null && typeof data.witness == 'object' ? data.witness as { contract_address?: string, decimals?: string } : null;
-    const description = `${name} (${symbol}) — ${isCoin ? `native coin of ${asset.chain} tracked on the Tangent network` : `${asset.chain} token settled on the Tangent network`}${holders != null ? `, held by ${UiUtil.toCount('wallet', holders)}` : ''}. View asset identity, holders and ${isCoin ? 'chain parameters' : 'witness registration'} on Tangent.`;
+    const description = `${name} (${symbol}) — ${isCoin ? `native coin of ${asset.chain} tracked on the Tangent network` : `${asset.chain} token settled on the Tangent network`}${holders != null ? `, held by ${UiUtil.toCount('wallet', holders)}` : ''}. View asset identity, holders and ${isCoin ? 'chain parameters' : 'witness registration'}.`;
     const stats: { label: string, value: string }[] = [];
     if (typeof witness?.contract_address == 'string')
       stats.push({ label: 'Contract', value: UiUtil.toAddress(witness.contract_address) });
