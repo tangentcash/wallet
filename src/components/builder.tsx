@@ -610,21 +610,14 @@ export function WithdrawDialog(props: { open: boolean, onOpenChange: (open: bool
   const [quoteLoading, setQuoteLoading] = useState(false);
   const quoteBusy = useRef<boolean>(false);
   const assetChain = props.asset?.chain ?? '';
-  const refreshFeeQuote = useCallback(async (retries: number = 0) => {
+  const refreshFeeQuote = useCallback(async () => {
     if (props.asset == null || quoteBusy.current)
       return;
 
     quoteBusy.current = true;
     setQuoteLoading(true);
     try {
-      let result: any = null;
-      for (let attempt = 0; attempt <= retries; attempt++) {
-        if (attempt > 0)
-          await new Promise((res) => setTimeout(res, 1500));
-        result = await RPC.estimateBridgeFee(AssetId.fromHandle(assetChain), value.length > 0 ? value : undefined);
-        if (result != null)
-          break;
-      }
+      const result = await RPC.estimateBridgeFee(AssetId.fromHandle(assetChain), value.length > 0 ? value : undefined);
       const tip = toFeeQuantity(result?.tip || 0);
       const available = (result != null && Array.isArray(result.quotes) ? result.quotes : [])
         .map((item: any) => ({ signature: (item.signature || '') as string, fee: toFeeQuantity(item.fee), expiryBlockNumber: toFeeQuantity(item.expiryBlockNumber ?? item.expiry_block_number) }))
@@ -650,13 +643,13 @@ export function WithdrawDialog(props: { open: boolean, onOpenChange: (open: bool
       return;
     }
 
-    refreshFeeQuote(2);
+    refreshFeeQuote();
   }, [props.open]);
   useEffect(() => {
     if (!props.open || feeMode != 'custom')
       return;
 
-    const handle = setTimeout(() => refreshFeeQuote(1), 700);
+    const handle = setTimeout(() => refreshFeeQuote(), 700);
     return () => clearTimeout(handle);
   }, [value, props.open, feeMode, refreshFeeQuote]);
   const error = useMemo((): string | null => {
