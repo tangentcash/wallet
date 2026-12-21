@@ -1,4 +1,4 @@
-import { Box, Button, Dialog, Flex, IconButton, Select, Text, TextField, Tooltip } from "@radix-ui/themes";
+import { Box, Button, Dialog, Flex, IconButton, SegmentedControl, Select, Text, TextField, Tooltip } from "@radix-ui/themes";
 import { lazy, Suspense, useCallback, type ComponentProps, type ComponentType, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useEffectAsync } from "../core/react";
 import { AssetId, Chain } from "tangentsdk/algorithm";
@@ -12,7 +12,7 @@ import { AddressView, toTextAddress } from "../components/address";
 import { Link, useNavigate, useLocation, useSearchParams } from "react-router";
 import { AlertBox, AlertType } from "../components/alert";
 import type WcAdapterComponent from "../components/wc/adapter";
-import { mdiAlertCircleOutline, mdiBankTransferIn, mdiClose, mdiInformationOutline, mdiPlus } from "@mdi/js";
+import { mdiAlertCircleOutline, mdiClose, mdiInformationOutline, mdiPlus } from "@mdi/js";
 import { addressToMemo, WcAsset, WcContext } from "../components/wc/types";
 import { BigStorage } from "../core/storage";
 import { TextUtil } from "tangentsdk/text";
@@ -102,7 +102,6 @@ function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId,
   const [bridges, setBridges] = useState<any[]>(() => Array.isArray(props.initialBridges) ? decorateBridges(props.initialBridges) : []);
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<'in' | 'out'>(props.initialMode ?? 'in');
-  const [networkOpen, setNetworkOpen] = useState<boolean>(false);
   const [wc, setWc] = useState<WcSession | null>(null);
   const wcContext = useRef<WcContext>(null);
   const blockchains = useMemo((): ExtendedBlockchainInfo[] => {
@@ -391,68 +390,17 @@ function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId,
       <PayDialog open={payTarget != null} onOpenChange={(open) => { if (!open) setPayTarget(null); }} initialAsset={payTarget?.asset ?? null} back="/" />
       <Box>
           <Flex gap="2" align="center">
-            <div className="vault-switch on-page" style={{ flex: '1 1 auto', minWidth: 0 }}>
-          <Select.Root size="3" value={blockchain != null ? blockchain.id : '__none__'} open={networkOpen} onOpenChange={(open) => {
-            if (open && mode == 'out') {
-              setMode('in');
-              props.onStateChange?.({ mode: 'in' });
-              setNetworkOpen(blockchain == null);
-              return;
-            }
+            <SegmentedControl.Root radius="full" size="3" className={props.highlight ? 'soft-highlight' : undefined} style={{ flex: '1 1 auto', minWidth: 0 }} value={mode} onValueChange={(value) => {
+              const next: 'in' | 'out' = value == 'out' ? 'out' : 'in';
+              if (next == mode)
+                return;
 
-            setNetworkOpen(open);
-          }} onValueChange={(e) => {
-            setWc(prev => prev ? { modal: false, lazy: false, custom: false, session: null, symbol: null, token: null, amount: '' } : null);
-            setNetworkOpen(false);
-            const index = blockchains.findIndex((x) => x.id == e);
-            setBlockchainIndex(index);
-            if (mode != 'in') {
-              setMode('in');
-              props.onStateChange?.({ mode: 'in' });
-            }
-            const targetId = index >= 0 ? (blockchains[index]?.id ?? null) : null;
-            props.onStateChange?.({ assetId: targetId == null ? null : (targetId == NativeNetwork.id ? NativeNetwork.handle : targetId) });
-          }}>
-            <Select.Trigger className={ (props.highlight ? 'soft-highlight ' : '') + 'vault-switch-seg' } data-active={mode == 'in' ? 'true' : undefined}>
-              <Flex gap="2" align="center" style={{ minWidth: 0 }}>
-                <span style={{ flex: 'none' }}>Top up</span>
-                {
-                  blockchain != null &&
-                  <>
-                    <AssetImage asset={blockchain} size="1" iconSize="16px"></AssetImage>
-                    <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ blockchain.chain }</span>
-                  </>
-                }
-              </Flex>
-            </Select.Trigger>
-            <Select.Content color="gray" position="popper" align="start" sideOffset={6} className="vault-switch-content">
-              <Select.Group>
-                <Select.Label>
-                  <Text size="3">Network / token standard</Text>
-                </Select.Label>
-                {
-                  blockchains.map((item) =>
-                    <Select.Item value={item.id} key={item.id}>
-                      <Flex gap="1" align="center">
-                        <AssetImage asset={item} size="1" iconSize="20px"></AssetImage>
-                        <AssetName asset={item} size="3" text={item.ext?.tokenStandard ? '/ ' + item.ext.tokenStandard : undefined} badge={false}></AssetName>
-                      </Flex>
-                    </Select.Item>
-                  )
-                }
-                <Select.Separator />
-                <Select.Item value="__none__">No network</Select.Item>
-              </Select.Group>
-            </Select.Content>
-          </Select.Root>
-              <button type="button" className="vault-switch-seg" data-active={mode == 'out' ? 'true' : undefined} onClick={() => {
-                if (mode == 'out')
-                  return;
-
-                setMode('out');
-                props.onStateChange?.({ mode: 'out' });
-              }}>Send</button>
-            </div>
+              setMode(next);
+              props.onStateChange?.({ mode: next });
+            }}>
+              <SegmentedControl.Item value="in">Top up</SegmentedControl.Item>
+              <SegmentedControl.Item value="out">Send</SegmentedControl.Item>
+            </SegmentedControl.Root>
             { props.actions }
           </Flex>
           {
@@ -480,11 +428,30 @@ function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId,
           }
           {
             mode == 'in' && blockchain == null &&
-            <div className="card empty" style={{ marginTop: 14 }}>
-              <div className="art"><Icon path={mdiBankTransferIn} size={1.6}></Icon></div>
-              <h4>Select a network</h4>
-              <p>Choose an external chain to top up your Tangent account through its vaults.</p>
-            </div>
+            (
+              blockchains.length == 0 ?
+              <div className="card" style={{ marginTop: 12 }}>
+                <div className="skel" style={{ height: 60 }}></div>
+                <div className="skel" style={{ height: 60, marginTop: 10 }}></div>
+              </div> :
+              <div className="card" style={{ marginTop: 12, padding: '10px 20px' }}>
+                {
+                  blockchains.map((item) =>
+                    <button className="asset-row" style={{ borderRadius: '24px', padding: '14px' }} key={item.id} onClick={() => {
+                      setWc(prev => prev ? { modal: false, lazy: false, custom: false, session: null, symbol: null, token: null, amount: '' } : null);
+                      setBlockchainIndex(blockchains.findIndex((x) => x.id == item.id));
+                      props.onStateChange?.({ assetId: item.id == NativeNetwork.id ? NativeNetwork.handle : item.id });
+                    }}>
+                      <AssetImage asset={item} iconSize="34px"></AssetImage>
+                      <div className="asset-main">
+                        <div className="asset-name"><AssetName asset={item} badge={false} text={item.ext?.tokenStandard ? '/ ' + item.ext.tokenStandard : undefined}></AssetName></div>
+                        <div className="asset-sub">{ item.chain == Chain.policy.TOKEN_NAME ? 'Native network · direct deposit' : item.routing_policy == 'memo' ? 'Deposit · memo required' : item.routing_policy == 'account' ? 'Deposit · sender registration' : 'Deposit' }{ item.ext?.blocking ? ' · very slow' : '' }</div>
+                      </div>
+                    </button>
+                  )
+                }
+              </div>
+            )
           }
           {
             mode == 'in' && blockchain != null &&
@@ -636,6 +603,12 @@ function Vault(props: { blockchains: any[], assets: any[], blockchain?: AssetId,
               </Text>
             </Flex>
           }
+          <div style={{ textAlign: 'center', marginTop: 10 }}>
+            <button type="button" className="settled-toggle" onClick={() => {
+              setBlockchainIndex(-1);
+              props.onStateChange?.({ assetId: null });
+            }}>Change network</button>
+          </div>
             </>
           }
         </Box>
