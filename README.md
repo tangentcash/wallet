@@ -31,7 +31,7 @@ Stack: React 19 + TypeScript, Vite 5, react-router 7, Radix Themes, `tangentsdk`
 ## Routes
 | Path | Page |
 |---|---|
-| `/` | home: balances and activity of the connected wallet |
+| `/` | home: DEX markets list, wallet balances/orders/pools views (`?view=...`), any other account via `?account=<address>` |
 | `/configure` | settings: network, endpoints, appearance, wallet management |
 | `/explorer` | chain overview: blocks / transactions views |
 | `/block/:id` | block details (number or hash) |
@@ -39,7 +39,6 @@ Stack: React 19 + TypeScript, Vite 5, react-router 7, Radix Themes, `tangentsdk`
 | `/account/:id` | any account: balances, activity, addresses, validator data |
 | `/program/:id` | witness program details |
 | `/interaction` | manual transaction composer: pay, withdraw, approve, configure, route, reconcile |
-| `/markets/:account?` | DEX markets list (+ wallet orders/pools views) |
 | `/market/:orderbook` | orderbook with depth chart and trading panels |
 | `/swaps/:booking?` | cross-chain swap bookings and history |
 | `/terms-of-use` | terms of use |

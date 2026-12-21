@@ -707,9 +707,16 @@ button.btn-brand:disabled, button.btn-ghost:disabled {
   --page-max-width-lg: 800px;
 }
 
-.app-shell {
+.app-frame {
   max-width: var(--page-max-width);
   margin: 0 auto;
+}
+
+.app-frame[data-wide="true"] {
+  max-width: none;
+}
+
+.app-shell {
   min-height: 100vh;
   padding: calc(8px + var(--safe-top)) 20px calc(var(--tabbar-h) + 20px + var(--safe-bottom));
   position: relative;
@@ -1458,8 +1465,11 @@ button.asset-row.clickable:hover {
 }
 
 @media (min-width: 768px) {
-  .app-shell {
+  .app-frame {
     max-width: var(--page-max-width-md);
+  }
+
+  .app-shell {
     padding: calc(20px + var(--safe-top)) 32px calc(var(--tabbar-h) + 20px + var(--safe-bottom));
   }
 
@@ -1477,7 +1487,7 @@ button.asset-row.clickable:hover {
 }
 
 @media (min-width: 1280px) {
-  .app-shell {
+  .app-frame {
     max-width: var(--page-max-width-lg);
   }
 
@@ -1733,10 +1743,6 @@ button.btn-cta.rt-Button {
 .card .infinite-scroll-component {
   margin-inline: -10px;
   padding-inline: 10px;
-}
-
-.app-shell:has([data-active] .term-grid) {
-  max-width: none;
 }
 
 :root {

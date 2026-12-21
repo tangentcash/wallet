@@ -91,9 +91,9 @@ function siteJsonLd(): unknown[] {
       '@type': 'ItemList',
       'name': BRAND + ' sections',
       'itemListElement': [
-        { '@type': 'ListItem', 'position': 1, 'name': 'Swap coins', 'item': ORIGIN + '/markets?view=router' },
-        { '@type': 'ListItem', 'position': 2, 'name': 'Markets', 'item': ORIGIN + '/markets' },
-        { '@type': 'ListItem', 'position': 3, 'name': 'Liquidity pools', 'item': ORIGIN + '/markets?view=delegated-pools' },
+        { '@type': 'ListItem', 'position': 1, 'name': 'Swap coins', 'item': ORIGIN + '/?view=router' },
+        { '@type': 'ListItem', 'position': 2, 'name': 'Markets', 'item': ORIGIN + '/' },
+        { '@type': 'ListItem', 'position': 3, 'name': 'Liquidity pools', 'item': ORIGIN + '/?view=delegated-pools' },
         { '@type': 'ListItem', 'position': 4, 'name': 'Explorer', 'item': ORIGIN + '/explorer' }
       ]
     }
@@ -294,11 +294,12 @@ export class Renderer {
     const routeId = last != null ? last.route.id : null;
     const params = (last != null ? last.params : {}) as Record<string, string>;
     const query = new URL(path, 'http://ssr.local').searchParams;
-    const handler = routeId != null && routeId != 'home' ? useSsrPage(routeId) : undefined;
-    const data = routeId == 'home' ? await Renderer.loadHome(query) : handler?.load != null ? await handler.load(params, query) : null;
+    const isHome = routeId == 'home';
+    const handler = routeId != null ? useSsrPage(isHome ? 'markets' : routeId) : undefined;
+    const data = routeId != null && handler?.load != null ? await handler.load(params, query) : null;
     const meta = routeId == null
       ? notFoundMeta()
-      : routeId == 'home'
+      : isHome && query.get('view') == null && query.get('account') == null
         ? homeMeta(data)
         : handler?.meta != null
           ? handler.meta(params, data, query)
@@ -337,12 +338,10 @@ export class Renderer {
     add('/explorer', 'hourly', '0.9', null);
     add('/explorer?view=transactions', 'hourly', '0.8', null);
     add('/explorer?view=vaults', 'daily', '0.7', null);
-    add('/markets', 'daily', '0.9', null);
-    add('/markets?view=router', 'daily', '0.8', null);
-    add('/markets?view=atomic-router', 'daily', '0.8', null);
-    add('/markets?view=pairs', 'daily', '0.7', null);
-    add('/markets?view=pools', 'daily', '0.7', null);
-    add('/markets?view=delegated-pools', 'daily', '0.6', null);
+    add('/?view=router', 'daily', '0.9', null);
+    add('/?view=pairs', 'daily', '0.7', null);
+    add('/?view=pools', 'daily', '0.7', null);
+    add('/?view=delegated-pools', 'daily', '0.6', null);
     add('/terms-of-use', 'yearly', '0.3', null);
     add('/privacy-policy', 'yearly', '0.3', null);
 
@@ -383,9 +382,6 @@ export class Renderer {
     }
 
     return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls.join('') + '</urlset>';
-  }
-  private static async loadHome(query: URLSearchParams): Promise<Record<string, unknown> | null> {
-    return await useSsrPage('markets')?.load?.({}, query) ?? null;
   }
   private static async prepare(): Promise<void> {
     if (Renderer.registered)

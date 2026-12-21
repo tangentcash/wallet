@@ -5,7 +5,7 @@ import { UiUtil } from "tangentsdk/ui";
 import { Assetlist } from "tangentsdk/assetlist";
 import { Pool, Exchange, Balance, PseudoDelegatedPool, DelegatedPool, PolyAsset } from "../../core/exchange";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { AlertBox, AlertType } from "../alert";
 import { mdiArrowRight, mdiLayers, mdiOpenInNew, mdiWallet } from "@mdi/js";
 import Icon from "../icon";
@@ -513,7 +513,7 @@ export function DelegatedPoolView(props: { item: DelegatedPool, assets: Balance[
               navigator.clipboard.writeText(item.delegatorAccount || 'NULL');
               AlertBox.open(AlertType.Info, 'Address copied!')
             }}>{ UiUtil.toAddress(item.delegatorAccount || 'NULL') }</span>
-            <Link className="dl-open router-link" to={'/markets/' + item.delegatorAccount + '?view=wallet'}><Icon path={mdiOpenInNew} size={0.6}></Icon></Link></span></div>
+            <Link className="dl-open router-link" to={'/?account=' + encodeURIComponent(item.delegatorAccount) + '&view=wallet'}><Icon path={mdiOpenInNew} size={0.6}></Icon></Link></span></div>
             <div className="dl-row"><span className="dl-k">Primary asset</span><span className="dl-v">{ Assetlist.toName(item.primaryAsset) }</span></div>
             <div className="dl-row"><span className="dl-k">Secondary asset</span><span className="dl-v">{ Assetlist.toName(item.secondaryAsset) }</span></div>
             <div className="dl-row"><span className="dl-k">Your share</span><span className="dl-v">{ (item.share || new BigNumber(0)).multipliedBy(100).toFixed(2) }%</span></div>
@@ -614,6 +614,8 @@ export function DelegatedPoolView(props: { item: DelegatedPool, assets: Balance[
 export function PseudoDelegatedPoolView(props: { item: PseudoDelegatedPool, assets: Balance[] }) {
   const item = props.item;
   const [expanded, setExpanded] = useState(false);
+  const walletAccount = useSearchParams()[0].get('account');
+  const walletTabHref = walletAccount != null && walletAccount.length > 0 ? '/?account=' + encodeURIComponent(walletAccount) + '&view=wallet' : '?view=wallet';
   const [primaryReserve, setPrimaryReserve] = useState<string>('');
   const [secondaryReserve, setSecondaryReserve] = useState<string>('');
   const primaryPoly = usePolyBalance(props.assets, item.primaryAsset, expanded);
@@ -678,7 +680,7 @@ export function PseudoDelegatedPoolView(props: { item: PseudoDelegatedPool, asse
               navigator.clipboard.writeText(item.delegatorAccount || 'NULL');
               AlertBox.open(AlertType.Info, 'Address copied!')
             }}>{ UiUtil.toAddress(item.delegatorAccount || 'NULL') }</span>
-            <Link className="dl-open router-link" to={'/markets/' + item.delegatorAccount + '?view=wallet'}><Icon path={mdiOpenInNew} size={0.6}></Icon></Link></span></div>
+            <Link className="dl-open router-link" to={'/?account=' + encodeURIComponent(item.delegatorAccount) + '&view=wallet'}><Icon path={mdiOpenInNew} size={0.6}></Icon></Link></span></div>
             <div className="dl-row"><span className="dl-k">Primary asset</span><span className="dl-v">{ Assetlist.toName(item.primaryAsset) }</span></div>
           </div>
           <Box my="4" className="dl-rule"></Box>
@@ -695,7 +697,7 @@ export function PseudoDelegatedPoolView(props: { item: PseudoDelegatedPool, asse
               return results;
             }}></PerformerButton>
           </Flex>
-          <Text size="1" className="dim" style={{ display: 'block', marginTop: 10, textAlign: 'center' }}>Deposits only · withdrawals are handled in the <Link className="router-link" to="?view=wallet">Wallet tab</Link></Text>
+          <Text size="1" className="dim" style={{ display: 'block', marginTop: 10, textAlign: 'center' }}>Deposits only · withdrawals are handled in the <Link className="router-link" to={walletTabHref}>Wallet tab</Link></Text>
         </Collapsible.Content>
       </Collapsible.Root>
     </Card>

@@ -10,7 +10,7 @@ import { Exchange, Balance, Order, Pool, Cursor, AggregatedPair, OrderSide, Rout
 import { useEffectAsync, useDebouncedEventTick } from "../../core/react";
 import { AppData, usePageTitle, useSsrPageMeta, type SsrPage } from "../../core/app";
 import { mdiMagnify } from "@mdi/js";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { BookingUI } from "./swap";
 import { ViewLinks } from "../../components/view-links";
 import { AppStorage, StorageField } from "../../core/storage";
@@ -1309,11 +1309,11 @@ function MarketExplorer(props: {
 }
 
 export default function PortfolioPage() {
-  const params = useParams();
   const ownerAddress = AppData.getWalletAddress();
-  const baseAddress = params.account || ownerAddress || null;
-  const readOnly = baseAddress != ownerAddress;
   const [search, setSearch] = useSearchParams();
+  const accountParam = search.get('account');
+  const baseAddress = accountParam || ownerAddress || null;
+  const readOnly = baseAddress != ownerAddress;
   const urlQuery = useRef<{ pair: { primary: AssetId | null, secondary: AssetId | null } | null, amount: string | null, slippage: string | null, term: string | null } | null>(null);
   if (urlQuery.current == null) {
     const view = search.get('view');
@@ -1552,7 +1552,7 @@ export default function PortfolioPage() {
       await Promise.all([findOrders(true), findPools(true), findDelegatedPools(true)]);
       setListsBooted(true);
     }
-  }, [viewer, params.account, readOnly, settled, historic, viewPull]);
+  }, [viewer, accountParam, readOnly, settled, historic, viewPull]);
   useEffectAsync(async () => {
     await Exchange.connectSocket();
   }, []);
@@ -1571,10 +1571,10 @@ export default function PortfolioPage() {
     } else {
       setHistoric(null);
     }
-  }, [search, params.account]);
+  }, [search]);
   useEffect(() => {
     setAssetsReady(false);
-  }, [params.account]);
+  }, [accountParam]);
   useEffect(() => {
     if (viewer != 'wallet')
       return;
@@ -1601,17 +1601,28 @@ export default function PortfolioPage() {
     return 'trade';
   })();
   usePageTitle(marketsTitle(tab, viewer, historic, swapPair, baseAddress));
+  const setView = useCallback((view: string) => {
+    setSearch((prev) => {
+      const next = new URLSearchParams();
+      const account = prev.get('account');
+      if (account != null && account.length > 0)
+        next.set('account', account);
+      next.set('view', view);
+      return next;
+    });
+  }, [setSearch]);
+  const accountPrefix = accountParam != null && accountParam.length > 0 ? '/?account=' + encodeURIComponent(accountParam) + '&view=' : '?view=';
   const openTab = useCallback((next: 'trade' | 'swap' | 'earn' | 'wallet') => {
     const marketType = AppStorage.get(ExchangeField.PortfolioMarket);
     if (next == 'swap')
-      setSearch({ view: baseAddress != null ? 'router' : 'atomic-router' });
+      setView(baseAddress != null ? 'router' : 'atomic-router');
     else if (next == 'earn')
-      setSearch({ view: marketType == 'pools' || marketType == 'delegated-pools' ? marketType : 'delegated-pools' });
+      setView(marketType == 'pools' || marketType == 'delegated-pools' ? marketType : 'delegated-pools');
     else if (next == 'wallet')
-      setSearch({ view: 'wallet' });
+      setView('wallet');
     else
-      setSearch({ view: 'pairs' });
-  }, [setSearch]);
+      setView('pairs');
+  }, [setView, baseAddress]);
   const patchSearch = useCallback((patch: Record<string, string | null>) => {
     setSearch((prev) => {
       const next = new URLSearchParams(prev);
@@ -1678,20 +1689,20 @@ export default function PortfolioPage() {
           <SegmentedControl.Item value="earn"><Text size="2">Earn</Text></SegmentedControl.Item>
         </SegmentedControl.Root>
         <ViewLinks links={ [
-          ...(baseAddress != null ? [{ href: '?view=wallet', label: 'Balance' }] : []),
-          { href: '?view=router', label: 'Swap' },
-          { href: '?view=atomic-router', label: 'Atomic swap' },
-          { href: '?view=pairs', label: 'Trade' },
-          { href: '?view=delegated-pools', label: 'Earn' }
+          ...(baseAddress != null ? [{ href: accountPrefix + 'wallet', label: 'Balance' }] : []),
+          { href: accountPrefix + 'router', label: 'Swap' },
+          { href: accountPrefix + 'atomic-router', label: 'Atomic swap' },
+          { href: accountPrefix + 'pairs', label: 'Trade' },
+          { href: accountPrefix + 'delegated-pools', label: 'Earn' }
         ] } />
         {
           tab != 'wallet' && !atomicSwap &&
-          <MarketExplorer assets={viewer == 'router' || viewer == 'delegated-pools' ? assets : undefined} type={explorerType} setType={(type) => setSearch({ view: type })} refreshKey={viewPull} onPair={setSwapPair} onAtomic={() => setSearch({ view: 'atomic-router' })} initialPair={urlQuery.current.pair} initialTerm={urlQuery.current.term} initialAmountIn={urlQuery.current.amount} initialSlippage={urlQuery.current.slippage} onTermChange={setPairTerm} onSwapChange={setRouterSwap}></MarketExplorer>
+          <MarketExplorer assets={viewer == 'router' || viewer == 'delegated-pools' ? assets : undefined} type={explorerType} setType={(type) => setView(type)} refreshKey={viewPull} onPair={setSwapPair} onAtomic={() => setView('atomic-router')} initialPair={urlQuery.current.pair} initialTerm={urlQuery.current.term} initialAmountIn={urlQuery.current.amount} initialSlippage={urlQuery.current.slippage} onTermChange={setPairTerm} onSwapChange={setRouterSwap}></MarketExplorer>
         }
         {
           atomicSwap &&
           <div className="ams-app">
-            <BookingUI onRouter={() => setSearch({ view: 'router' })} />
+            <BookingUI onRouter={() => setView('router')} />
           </div>
         }
         {
@@ -1723,7 +1734,7 @@ export default function PortfolioPage() {
               <Box mt="6">
                 <div className="card-head" style={{ margin: '0 2px 10px' }}>
                   <div className="card-title">{ settled ? 'Closed delegated liquidity' : 'Delegated liquidity' }</div>
-                  { !settled && <button className="settled-toggle" onClick={() => setSearch({ view: 'wallet-historic-delegated-pools' })}>History</button> }
+                  { !settled && <button className="settled-toggle" onClick={() => setView('wallet-historic-delegated-pools')}>History</button> }
                 </div>
                 {
                   delegatedPools.length > 0 ?
@@ -1753,7 +1764,7 @@ export default function PortfolioPage() {
               <Box mt="6">
                 <div className="card-head" style={{ margin: '0 2px 10px' }}>
                   <div className="card-title">{ settled ? 'Closed liquidity pools' : 'Liquidity pools' }</div>
-                  { !settled && <button className="settled-toggle" onClick={() => setSearch({ view: 'wallet-historic-pools' })}>History</button> }
+                  { !settled && <button className="settled-toggle" onClick={() => setView('wallet-historic-pools')}>History</button> }
                 </div>
                 {
                   pools.length > 0 ?
@@ -1783,7 +1794,7 @@ export default function PortfolioPage() {
               <Box mt="6">
                 <div className="card-head" style={{ margin: '0 2px 10px' }}>
                   <div className="card-title">{ settled ? 'Order history' : 'Open orders' }</div>
-                  { !settled && <button className="settled-toggle" onClick={() => setSearch({ view: 'wallet-historic-orders' })}>History</button> }
+                  { !settled && <button className="settled-toggle" onClick={() => setView('wallet-historic-orders')}>History</button> }
                 </div>
                 {
                   orders.length > 0 ?
@@ -1817,7 +1828,7 @@ export default function PortfolioPage() {
               <Box>
                 <div className="card-head" style={{ margin: '4px 2px 10px' }}>
                   <div className="card-title">{ historic == 'orders' ? 'Order history' : (historic == 'pools' ? 'Liquidity pools history' : 'Delegated liquidity history') }</div>
-                  <button className="settled-toggle" onClick={() => setSearch({ view: 'wallet' })}>Hide</button>
+                  <button className="settled-toggle" onClick={() => setView('wallet')}>Hide</button>
                 </div>
                 {
                   historic == 'delegated' &&
@@ -1877,12 +1888,12 @@ export default function PortfolioPage() {
 }
 
 export const ssr: SsrPage = {
-  async load(params, query) {
+  async load(_params, query) {
     const view = query.get('view') || '';
     const wantPairs = !view.startsWith('wallet');
     const wantPools = view == 'pools';
     const wantDelegatedPools = view == 'delegated-pools';
-    const account = params.account ?? AppData.props.account ?? '';
+    const account = query.get('account') ?? AppData.props.account ?? '';
     const settledView = view.includes('closed') || view.includes('historic-orders') || view.includes('historic-pools') || view.includes('historic-delegated-pools');
     const wantWalletLists = account.length > 0 && (view.startsWith('wallet') || view == '');
     const wantSwapHistory = account.length == 0 && (view == 'atomic-router' || view == '');
@@ -1932,9 +1943,10 @@ export const ssr: SsrPage = {
       exchange: Exchange.snapshot()
     };
   },
-  meta(params, data, query) {
+  meta(_params, data, query) {
     const view = query.get('view') || '';
-    const explicitAccount = params != null && typeof params.account == 'string' && params.account.length > 0 ? params.account : null;
+    const accountQuery = query.get('account');
+    const explicitAccount = accountQuery != null && accountQuery.length > 0 ? accountQuery : null;
     const metaBaseAddress = explicitAccount ?? AppData.getWalletAddress() ?? null;
     const metaViewer = view == 'router' || view == 'atomic-router' || view == 'pools' || view == 'delegated-pools' || view == 'pairs' ? view : view.startsWith('wallet') ? 'wallet' : metaBaseAddress != null ? 'wallet' : 'atomic-router';
     const walletView = metaViewer == 'wallet';
@@ -1957,8 +1969,8 @@ export const ssr: SsrPage = {
     return useSsrPageMeta({
       title: marketsTitle(metaTab, metaViewer, metaHistoric, metaPair, metaBaseAddress),
       description: 'All trading pairs on the Tangent decentralized exchange: live prices, volume and liquidity. Trade and provide liquidity with self-custody — no account required.',
-      canonical: explicitAccount != null ? '/markets/' + explicitAccount + (walletView && view.length > 0 && view != 'wallet' ? '?view=' + view : '') : view == 'router' || view == 'atomic-router' || view == 'pools' || view == 'delegated-pools' || view == 'pairs' ? '/markets?view=' + view : '/markets',
-      robots: walletView && explicitAccount == null ? 'noindex,nofollow' : null,
+      canonical: explicitAccount != null ? '/?account=' + encodeURIComponent(explicitAccount) + (walletView && view.length > 0 && view != 'wallet' ? '&view=' + view : '') : view == 'router' || view == 'pools' || view == 'delegated-pools' || view == 'pairs' ? '/?view=' + view : '/',
+      robots: walletView && explicitAccount == null ? 'noindex,nofollow' : 'index,follow',
       image: stats.length > 0 ? stats : null
     });
   }

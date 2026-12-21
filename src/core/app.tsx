@@ -923,7 +923,7 @@ export class AppData {
 }
 
 export const BRAND = 'Tangent Cash';
-export const ROUTE_DEFS: { id: string, path: string }[] = [
+export const ROUTE_DEFS: { id: string, path: string, wide?: boolean }[] = [
   { id: 'home', path: '/' },
   { id: 'settings', path: '/settings' },
   { id: 'explorer', path: '/explorer' },
@@ -936,10 +936,12 @@ export const ROUTE_DEFS: { id: string, path: string }[] = [
   { id: 'vault', path: '/vault' },
   { id: 'terms-of-use', path: '/terms-of-use' },
   { id: 'privacy-policy', path: '/privacy-policy' },
-  { id: 'orderbook', path: '/market/:primary/:secondary' },
-  { id: 'markets', path: '/markets/:account?' },
+  { id: 'orderbook', path: '/market/:primary/:secondary', wide: true },
   { id: 'swap', path: '/swap/:booking' }
 ];
+export function isWideRoute(id: string | null | undefined): boolean {
+  return id != null && ROUTE_DEFS.some((route) => route.id == id && route.wide === true);
+}
 
 const PAGE_LOADERS = {
   explorer: () => import("./../pages/explorer"),
@@ -1043,7 +1045,7 @@ function PageHost() {
     window.scrollTo(0, scrolls.current.get(key) ?? 0);
     previous.current = key;
   }, [key]);
-  return <>
+  return <div className="app-frame" data-wide={isWideRoute(routeId) ? 'true' : undefined}>
     {
       pages.map((page) =>
         <Activity key={page.key} mode={page.key === key ? 'visible' : 'hidden'}>
@@ -1057,7 +1059,8 @@ function PageHost() {
         </Activity>
       )
     }
-  </>;
+    <Navbar></Navbar>
+  </div>;
 }
 export function App(props?: { location?: string }): ReactNode {
   const [state, setState] = useState(0);
@@ -1086,13 +1089,15 @@ export function App(props?: { location?: string }): ReactNode {
   const RouterContent = () => <>
     {
       props?.location != null ?
-      <Routes>
-        {ROUTE_DEFS.map((route) => <Route key={route.id} path={route.path} element={<Page id={route.id} />} />)}
-        <Route path="*" element={<Page id="error" />} />
-      </Routes> :
+      <div className="app-frame" data-wide={isWideRoute(matchRoutes(ROUTE_DEFS, props.location)?.slice(-1)[0]?.route.id) ? 'true' : undefined}>
+        <Routes>
+          {ROUTE_DEFS.map((route) => <Route key={route.id} path={route.path} element={<Page id={route.id} />} />)}
+          <Route path="*" element={<Page id="error" />} />
+        </Routes>
+        <Navbar></Navbar>
+      </div> :
       <PageHost />
     }
-    <Navbar></Navbar>
   </>;
   return (
     <Theme appearance={AppData.props.appearance} accentColor="lime" radius="full" id={state.toString()}>

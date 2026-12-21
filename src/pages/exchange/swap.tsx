@@ -719,7 +719,7 @@ export function BookingUI(props: { onRouter?: () => any }) {
       {
         props.onRouter != null ?
         <button className="settled-toggle" style={{ color: 'var(--info)', background: 'none' }} onClick={props.onRouter}>Simple swap<Icon path={mdiArrowRight} size={0.7}></Icon></button> :
-        <Link to="/markets?view=router" className="settled-toggle" style={{ textDecoration: 'none', color: 'var(--info)' }}>Simple swap<Icon path={mdiArrowRight} size={0.7}></Icon></Link>
+        <Link to="/?view=router" className="settled-toggle" style={{ textDecoration: 'none', color: 'var(--info)' }}>Simple swap<Icon path={mdiArrowRight} size={0.7}></Icon></Link>
       }
     </div>
     <div className="swap-box">
@@ -1818,7 +1818,7 @@ export default function SwapPage() {
           Load control keys
         </label>}
       <a className="ams-support" href="https://discord.gg/tangentcash" target="_blank" rel="noreferrer"><img src="/social/discord.svg" width={13} height={13} />Community &amp; Support</a>
-      <Link className="ams-back" to="/markets?view=router">New swap</Link>
+      <Link className="ams-back" to="/?view=router">New swap</Link>
     </div>
   </div></div>;
 }

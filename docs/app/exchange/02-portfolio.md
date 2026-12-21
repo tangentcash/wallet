@@ -1,6 +1,6 @@
 # Portfolio
 
-The Home page doubles as the portfolio: four tabs — **Balance**, **Swap**, **Trade** and **Earn** — cover your positions, market discovery, exchanges and liquidity provision. Your account chip in the header opens the account selector, and any other account's portfolio can be displayed too (`/markets/<address>`, or paste an address in the account search).
+The Home page doubles as the portfolio: four tabs — **Balance**, **Swap**, **Trade** and **Earn** — cover your positions, market discovery, exchanges and liquidity provision. Your account chip in the header opens the account selector, and any other account's portfolio can be displayed too (`/?account=<address>`, or paste an address in the account search).
 
 ## URL State
 

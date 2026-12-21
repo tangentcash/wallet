@@ -13,7 +13,7 @@ type Route = {
 };
 
 const inclusions: Route[] = [
-  { name: 'Home', home: '/', tip: 'Trade & Analyze', icon: mdiRulerSquareCompass, sections: ['', 'markets', 'market', 'swap'] },
+  { name: 'Home', home: '/', tip: 'Trade & Analyze', icon: mdiRulerSquareCompass, sections: ['', 'market', 'swap'] },
   { name: 'Wallet', home: '/account', tip: 'Account & Blockchain', icon: mdiSquareRoundedBadgeOutline, sections: ['account', 'vault', 'explorer', 'approve', 'block', 'transaction', 'program', 'token'] },
   { name: 'More', home: '/settings', tip: 'Info & Settings', icon: mdiDotsCircle, sections: ['settings', 'terms-of-use', 'privacy-policy'] }
 ];

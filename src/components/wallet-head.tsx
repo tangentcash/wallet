@@ -27,7 +27,7 @@ function SearchField(props: { search: 'explorer' | 'market', onClose: () => void
         return;
 
       props.onClose();
-      navigate('/markets/' + target + '?view=wallet');
+      navigate('/?account=' + encodeURIComponent(target) + '&view=wallet');
       return;
     }
 
