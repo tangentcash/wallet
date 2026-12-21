@@ -1572,7 +1572,11 @@ export default function PortfolioPage() {
       setHistoric(null);
     }
   }, [search]);
+  const accountParamRef = useRef(accountParam);
   useEffect(() => {
+    if (accountParamRef.current == accountParam)
+      return;
+    accountParamRef.current = accountParam;
     setAssetsReady(false);
   }, [accountParam]);
   useEffect(() => {
