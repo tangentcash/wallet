@@ -506,7 +506,7 @@ function WalletAssets(props: {
   }) : props.assets, [props.assets, props.verifiedOnly]);
   const equityAssets = useMemo(toEquityAssets(visibleAssets, props.todayProfits), [visibleAssets, props.todayProfits, priceTick]);
   return (
-    <Box>
+    <Box mb="6">
       <div className="card-head" style={{ margin: `4px 2px 10px` }}>
         <div className="card-title">All assets</div>
         <Tooltip content="Top up your balance from another network">
@@ -1309,6 +1309,7 @@ function MarketExplorer(props: {
 }
 
 export default function PortfolioPage() {
+  const navigate = useNavigate();
   const ownerAddress = AppData.getWalletAddress();
   const [search, setSearch] = useSearchParams();
   const accountParam = search.get('account');
@@ -1723,9 +1724,15 @@ export default function PortfolioPage() {
             { historic == null && assets.length > 0 && <WalletAssets assets={assets} verifiedOnly={verifiedOnly} todayProfits={todayProfits} readOnly={readOnly}></WalletAssets> }
             {
               historic == null && delegatedPools.length > 0 &&
-              <Box mt="6">
+              <Box mb="6">
                 <div className="card-head" style={{ margin: '0 2px 10px' }}>
                   <div className="card-title">Delegated liquidity</div>
+                  {
+                    assets.length == 0 &&
+                    <Tooltip content="Top up your balance from another network">
+                      <button className="settled-toggle" onClick={() => navigate('/vault')}>Top-up &amp; send</button>
+                    </Tooltip>
+                  }
                 </div>
                 <div className="wallet-list">
                   <InfiniteScroll dataLength={delegatedPools.length} hasMore={moreDelegatedPools} next={findDelegatedPools} loader={<div></div>}>
@@ -1741,9 +1748,15 @@ export default function PortfolioPage() {
             }
             {
               historic == null && pools.length > 0 &&
-              <Box mt="6">
+              <Box mb="6">
                 <div className="card-head" style={{ margin: '0 2px 10px' }}>
                   <div className="card-title">Liquidity pools</div>
+                  {
+                    assets.length == 0 && delegatedPools.length == 0 &&
+                    <Tooltip content="Top up your balance from another network">
+                      <button className="settled-toggle" onClick={() => navigate('/vault')}>Top-up &amp; send</button>
+                    </Tooltip>
+                  }
                 </div>
                 <div className="wallet-list">
                   <InfiniteScroll dataLength={pools.length} hasMore={morePools} next={findPools} loader={<div></div>}>
@@ -1759,9 +1772,15 @@ export default function PortfolioPage() {
             }
             {
               historic == null && orders.length > 0 &&
-              <Box mt="6">
+              <Box mb="6">
                 <div className="card-head" style={{ margin: '0 2px 10px' }}>
                   <div className="card-title">Open orders</div>
+                  {
+                    assets.length == 0 && delegatedPools.length == 0 && pools.length == 0 &&
+                    <Tooltip content="Top up your balance from another network">
+                      <button className="settled-toggle" onClick={() => navigate('/vault')}>Top-up &amp; send</button>
+                    </Tooltip>
+                  }
                 </div>
                 <div className="wallet-list">
                   <InfiniteScroll dataLength={orders.length} hasMore={moreOrders} next={findOrders} loader={<div></div>}>
@@ -1777,13 +1796,21 @@ export default function PortfolioPage() {
             }
             {
               historic == null && assetsReady && assets.length == 0 && orders.length == 0 && pools.length == 0 && delegatedPools.length == 0 && !moreOrders && !morePools && !moreDelegatedPools &&
-              <div className="card fx-in">
-                <div className="empty">
-                  <div className="art"><Icon path={mdiWalletOutline} size={1.4}></Icon></div>
-                  <h4>Nothing to show</h4>
-                  <p>Deposit, trade or provide liquidity - activity appears here.</p>
+              <>
+                <div className="card-head" style={{ margin: '4px 2px 10px' }}>
+                  <div className="card-title">All assets</div>
+                  <Tooltip content="Top up your balance from another network">
+                    <button className="settled-toggle" onClick={() => navigate('/vault')}>Top-up &amp; send</button>
+                  </Tooltip>
                 </div>
-              </div>
+                <div className="card fx-in">
+                  <div className="empty">
+                    <div className="art"><Icon path={mdiWalletOutline} size={1.4}></Icon></div>
+                    <h4>Nothing to show</h4>
+                    <p>Deposit, trade or provide liquidity - activity appears here.</p>
+                  </div>
+                </div>
+              </>
             }
             <p className="tiny dim" style={{ marginTop: 16, textAlign: 'center' }}>Assets, orders and liquidity are on-chain. USD values and estimates come from the DEX indexer.</p>
             {
