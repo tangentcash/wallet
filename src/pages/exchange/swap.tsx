@@ -718,8 +718,8 @@ export function BookingUI(props: { onRouter?: () => any }) {
       <div className="card-title">Atomic swap</div>
       {
         props.onRouter != null ?
-        <button className="settled-toggle" style={{ color: 'var(--info)', background: 'none' }} onClick={props.onRouter}>Simple swap<Icon path={mdiArrowRight} size={0.7}></Icon></button> :
-        <Link to="/?view=router" className="settled-toggle" style={{ textDecoration: 'none', color: 'var(--info)' }}>Simple swap<Icon path={mdiArrowRight} size={0.7}></Icon></Link>
+        <button className="settled-toggle" style={{ color: 'var(--info)', background: 'none' }} onClick={props.onRouter}>Simple swap</button> :
+        <Link to="/?view=router" className="settled-toggle" style={{ textDecoration: 'none', color: 'var(--info)' }}>Simple swap</Link>
       }
     </div>
     <div className="swap-box">

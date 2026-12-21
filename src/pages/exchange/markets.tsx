@@ -1682,7 +1682,7 @@ export default function PortfolioPage() {
         </Box>
       }
       <Box style={{ marginTop: 2 }}>
-        <SegmentedControl.Root className="on-page" value={tab} radius="full" size="3" mb="4" onValueChange={(value) => openTab(value as 'trade' | 'swap' | 'earn' | 'wallet')}>
+        <SegmentedControl.Root className="on-page" value={tab} radius="full" size="3" mb="5" onValueChange={(value) => openTab(value as 'trade' | 'swap' | 'earn' | 'wallet')}>
           { baseAddress != null && <SegmentedControl.Item value="wallet"><Text size="2">Balance</Text></SegmentedControl.Item> }
           <SegmentedControl.Item value="swap"><Text size="2">Swap</Text></SegmentedControl.Item>
           <SegmentedControl.Item value="trade"><Text size="2">Trade</Text></SegmentedControl.Item>
@@ -1716,112 +1716,84 @@ export default function PortfolioPage() {
         {
           viewer == 'wallet' && (baseAddress == null || (listsBooted && balancesSettled)) &&
           <Box>
-            { historic == null && <WalletAssets assets={assets} verifiedOnly={verifiedOnly} todayProfits={todayProfits} readOnly={readOnly}></WalletAssets> }
+            { historic == null && assets.length > 0 && <WalletAssets assets={assets} verifiedOnly={verifiedOnly} todayProfits={todayProfits} readOnly={readOnly}></WalletAssets> }
             {
-              historic == null && assetsReady && !assets.length &&
-              <Box>
-                <div className="card fx-in">
-                  <div className="empty">
-                    <div className="art"><Icon path={mdiWalletOutline} size={1.4}></Icon></div>
-                    <h4>No assets</h4>
-                    <p>Deposit tokens to this account - balances appear here with live USD values.</p>
-                  </div>
-                </div>
-              </Box>
-            }
-            {
-              historic == null &&
+              historic == null && delegatedPools.length > 0 &&
               <Box mt="6">
                 <div className="card-head" style={{ margin: '0 2px 10px' }}>
-                  <div className="card-title">{ settled ? 'Closed delegated liquidity' : 'Delegated liquidity' }</div>
-                  { !settled && <button className="settled-toggle" onClick={() => setView('wallet-historic-delegated-pools')}>History</button> }
+                  <div className="card-title">Delegated liquidity</div>
                 </div>
-                {
-                  delegatedPools.length > 0 ?
-                  <div className="wallet-list">
-                    <InfiniteScroll dataLength={delegatedPools.length} hasMore={moreDelegatedPools} next={findDelegatedPools} loader={<div></div>}>
-                      {
-                        delegatedPools.map((item) =>
-                          <Box key={item.id.toString()} className="fx-in" mb="3">
-                            <DelegatedPoolView item={item} assets={assets} readOnly={readOnly}></DelegatedPoolView>
-                          </Box>)
-                      }
-                    </InfiniteScroll>
-                  </div>
-                  : !moreDelegatedPools &&
-                  <div className="card">
-                    <div className="empty">
-                      <div className="art"><Icon path={mdiChartTimelineVariant} size={1.4}></Icon></div>
-                      <h4>{ settled ? 'No closed positions' : 'No delegated liquidity' }</h4>
-                      <p>{ settled ? 'Withdrawn vault positions will show up here.' : 'Fund a vault on the Earn tab once - the operator manages the range for you.' }</p>
-                    </div>
-                  </div>
-                }
+                <div className="wallet-list">
+                  <InfiniteScroll dataLength={delegatedPools.length} hasMore={moreDelegatedPools} next={findDelegatedPools} loader={<div></div>}>
+                    {
+                      delegatedPools.map((item) =>
+                        <Box key={item.id.toString()} className="fx-in" mb="3">
+                          <DelegatedPoolView item={item} assets={assets} readOnly={readOnly}></DelegatedPoolView>
+                        </Box>)
+                    }
+                  </InfiniteScroll>
+                </div>
               </Box>
             }
             {
-              historic == null &&
+              historic == null && pools.length > 0 &&
               <Box mt="6">
                 <div className="card-head" style={{ margin: '0 2px 10px' }}>
-                  <div className="card-title">{ settled ? 'Closed liquidity pools' : 'Liquidity pools' }</div>
-                  { !settled && <button className="settled-toggle" onClick={() => setView('wallet-historic-pools')}>History</button> }
+                  <div className="card-title">Liquidity pools</div>
                 </div>
-                {
-                  pools.length > 0 ?
-                  <div className="wallet-list">
-                    <InfiniteScroll dataLength={pools.length} hasMore={morePools} next={findPools} loader={<div></div>}>
-                      {
-                        pools.map((item) =>
-                          <Box key={item.poolId.toString()} className="fx-in" mb="3">
-                            <PoolView item={item} readOnly={readOnly}></PoolView>
-                          </Box>)
-                      }
-                    </InfiniteScroll>
-                  </div>
-                  : !morePools &&
-                  <div className="card">
-                    <div className="empty">
-                      <div className="art"><Icon path={mdiChartTimelineVariant} size={1.4}></Icon></div>
-                      <h4>{ settled ? 'No closed positions' : 'No liquidity pools' }</h4>
-                      <p>{ settled ? 'Settled positions will show up here.' : "Open an LP on the Earn tab - you set the range yourself, or tap another trader's LP to copy its composition." }</p>
-                    </div>
-                  </div>
-                }
+                <div className="wallet-list">
+                  <InfiniteScroll dataLength={pools.length} hasMore={morePools} next={findPools} loader={<div></div>}>
+                    {
+                      pools.map((item) =>
+                        <Box key={item.poolId.toString()} className="fx-in" mb="3">
+                          <PoolView item={item} readOnly={readOnly}></PoolView>
+                        </Box>)
+                    }
+                  </InfiniteScroll>
+                </div>
               </Box>
             }
             {
-              historic == null &&
+              historic == null && orders.length > 0 &&
               <Box mt="6">
                 <div className="card-head" style={{ margin: '0 2px 10px' }}>
-                  <div className="card-title">{ settled ? 'Order history' : 'Open orders' }</div>
-                  { !settled && <button className="settled-toggle" onClick={() => setView('wallet-historic-orders')}>History</button> }
+                  <div className="card-title">Open orders</div>
                 </div>
-                {
-                  orders.length > 0 ?
-                  <div className="wallet-list">
-                    <InfiniteScroll dataLength={orders.length} hasMore={moreOrders} next={findOrders} loader={<div></div>}>
-                      {
-                        orders.map((item) =>
-                          <Box key={item.orderId.toString()} className="fx-in" mb="3">
-                            <OrderView item={item} readOnly={readOnly}></OrderView>
-                          </Box>)
-                      }
-                    </InfiniteScroll>
-                  </div>
-                  : !moreOrders &&
-                  <div className="card">
-                    <div className="empty">
-                      <div className="art"><Icon path={mdiListBoxOutline} size={1.4}></Icon></div>
-                      <h4>{ settled ? 'No order history' : 'No open orders' }</h4>
-                      <p>{ settled ? 'Settled and cancelled orders will show up here.' : 'Place a limit order on the Trade tab or route a swap on the Swap tab - activity lands here.' }</p>
-                    </div>
-                  </div>
-                }
+                <div className="wallet-list">
+                  <InfiniteScroll dataLength={orders.length} hasMore={moreOrders} next={findOrders} loader={<div></div>}>
+                    {
+                      orders.map((item) =>
+                        <Box key={item.orderId.toString()} className="fx-in" mb="3">
+                          <OrderView item={item} readOnly={readOnly}></OrderView>
+                        </Box>)
+                    }
+                  </InfiniteScroll>
+                </div>
               </Box>
             }
             {
-              historic == null && (assets.length > 0 || orders.length > 0 || pools.length > 0 || delegatedPools.length > 0) &&
-              <p className="tiny dim" style={{ marginTop: 16, textAlign: 'center' }}>Assets, orders and liquidity are on-chain. USD values and estimates come from the DEX indexer.</p>
+              historic == null && assetsReady && assets.length == 0 && orders.length == 0 && pools.length == 0 && delegatedPools.length == 0 && !moreOrders && !morePools && !moreDelegatedPools &&
+              <div className="card fx-in">
+                <div className="empty">
+                  <div className="art"><Icon path={mdiWalletOutline} size={1.4}></Icon></div>
+                  <h4>Nothing to show</h4>
+                  <p>Deposit, trade or provide liquidity - activity appears here.</p>
+                </div>
+              </div>
+            }
+            <p className="tiny dim" style={{ marginTop: 16, textAlign: 'center' }}>Assets, orders and liquidity are on-chain. USD values and estimates come from the DEX indexer.</p>
+            {
+              historic == null &&
+              <Box style={{ display: 'flex', justifyContent: 'center', marginTop: 20 }}>
+                <Select.Root size="2" value="" onValueChange={(next) => { if (next.length > 0) setView('wallet-historic-' + next); }}>
+                  <Select.Trigger className="history-select" variant="ghost" color="sky" placeholder="View past activity" aria-label="View past activity"></Select.Trigger>
+                  <Select.Content position="popper">
+                    <Select.Item value="delegated-pools">Delegated liquidity</Select.Item>
+                    <Select.Item value="pools">Liquidity pools</Select.Item>
+                    <Select.Item value="orders">Past orders</Select.Item>
+                  </Select.Content>
+                </Select.Root>
+              </Box>
             }
             {
               historic != null &&

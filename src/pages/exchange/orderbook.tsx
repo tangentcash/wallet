@@ -635,10 +635,7 @@ export default function OrderbookPage() {
       <div style={{ marginTop: 14 }}>{ walletCard }</div>
       <div className="card" style={{ marginTop: 14 }}>
         <p className="about-text">
-          <b>{ nameP }</b> trades against <b>{ nameQ }</b> in a fully on-chain order book.
-          Orders match inside the <b>{ Exchange.marketPolicyOf(market) }</b> policy contract{
-            whitelisted === true ? ', and the pair is verified against the token whitelist.' : (whitelisted === false ? ' — the pair is not whitelisted, trade carefully.' : '; pair verification is still being checked.')
-          }
+          <b>{ nameP }</b> trades against <b>{ nameQ }</b> fully on-chain. Orders match in a <b>{ Exchange.marketPolicyOf(market) }</b> contract{whitelisted === true ? ', a whitelisted pair, safe to trade.' : '— non-whitelisted pair, trade carefully.'}
         </p>
         <div className="dl" style={{ marginTop: 12 }}>
           <div className="dl-row"><span className="dl-k">Last price</span><span className="dl-v num">{ pair?.price.close?.gt(0) ? toFancyMoney(pair.secondaryAsset, pair.price.close) : 'No trades yet' }</span></div>
@@ -657,8 +654,8 @@ export default function OrderbookPage() {
           <div className="dl-row"><span className="dl-k">LP swap fee</span><span className="dl-v num">0.00% – { (market?.parameters?.maxPoolFeeRate || new BigNumber(0)).multipliedBy(100).toFixed(2) }%</span></div>
           <div className="dl-row"><span className="dl-k">LP exit fee</span><span className="dl-v num">{ (market?.parameters?.poolExitFee || new BigNumber(0)).multipliedBy(100).toFixed(2) }%</span></div>
           <div className="dl-row"><span className="dl-k">LP revenue</span><span className="dl-v num" style={{ color: 'var(--lime)' }}>{ lpApy.toFixed(2) }% APY</span></div>
+          <div className="dl-row"><span className="dl-k">Policy account</span><span className="dl-v"><Link className="router-link mono" style={{ fontSize: 12 }} to={ '/?account=' + encodeURIComponent(market?.account || '') + '&view=wallet' }>{ UiUtil.toAddress(market?.account || 'NULL', 6) }</Link></span></div>
         </div>
-        <div className="tiny dim" style={{ marginTop: 12 }}>Policy account <Link className="router-link mono" style={{ fontSize: 12 }} to={ '/?account=' + encodeURIComponent(market?.account || '') + '&view=wallet' }>{ UiUtil.toAddress(market?.account || 'NULL', 6) }</Link></div>
       </div>
       <p className="tiny dim" style={{ marginTop: 14, textAlign: 'center' }}>The book lives on-chain · this view is served by the DEX indexer</p>
     </>

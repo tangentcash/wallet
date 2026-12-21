@@ -329,6 +329,9 @@ export function ChartWidget({
     price: [],
     volume: []
   });
+  const priceBarsRef = useRef(series.price);
+  priceBarsRef.current = series.price;
+  const touchActiveRef = useRef(false);
   const interval = useMemo((): string => {
     const target = options.intervals.find((item) => item[0] == options.interval);
     return target ? target[1].toString() : '?';
@@ -478,19 +481,50 @@ export function ChartWidget({
       fitVolume();
     }
   }, [options.volume]);
+  const edgeVisible = useCallback((): boolean => {
+    const bars = priceBarsRef.current;
+    if (!bars.length)
+      return true;
+    const range = seriesRef.current?.timeScale().getVisibleLogicalRange();
+    return range == null || range.to >= bars.length - 1;
+  }, []);
   const fitLegend = useCallback((event: MouseEventParams) => {
     const priceSeriesApi = priceSeriesRef.current?.api();
     const priceBar = event && priceSeriesApi ? event.seriesData.get(priceSeriesApi) as PriceBar : undefined;
     if (onScrub) {
       const close = priceBar ? (priceBar as PriceBar).close ?? (priceBar as unknown as VolumeBar).value : undefined;
-      onScrub(event?.time != null && close != null && Number.isFinite(close) ? new BigNumber(close) : null);
+      const scrubbed = event?.time != null && close != null && Number.isFinite(close) ? new BigNumber(close) : null;
+      if (scrubbed != null || edgeVisible())
+        onScrub(scrubbed);
       return;
     }
     const volumeSeriesApi = volumeSeriesRef.current?.api();
     const volumeBar = event && volumeSeriesApi ? event.seriesData.get(volumeSeriesApi) as VolumeBar : undefined;
     if (priceBar || volumeBar)
       setLegendBar({ price: priceBar, volume: volumeBar });
-  }, [onScrub]);
+  }, [onScrub, edgeVisible]);
+  const scrubRange = useCallback((range: LogicalRange | null) => {
+    if (!onScrub || !mobile || options.view == ChartViewType.Candles || options.view == ChartViewType.Bars || !touchActiveRef.current || range == null)
+      return;
+    const bars = priceBarsRef.current;
+    if (!bars.length)
+      return;
+    const index = Math.min(bars.length - 1, Math.max(0, Math.floor(range.to)));
+    if (index >= bars.length - 1) {
+      onScrub(null);
+      return;
+    }
+    const close = bars[index]?.close;
+    if (close != null && Number.isFinite(close))
+      onScrub(new BigNumber(close));
+  }, [onScrub, mobile, options.view]);
+  const beginPan = useCallback(() => {
+    touchActiveRef.current = true;
+  }, []);
+  const endPan = useCallback(() => {
+    touchActiveRef.current = false;
+  }, []);
+  useEffect(() => () => onScrub?.(null), [onScrub]);
   useEffectAsync(async () => {
     if (!state.ready) {
       await fetchSeriesRef.current(null);
@@ -599,7 +633,7 @@ export function ChartWidget({
   return (
     <Box width="100%" className={bare ? 'chart-bare' : 'card'} style={{ padding: bare ? 0 : '14px 14px 12px', marginBottom: mobile ? 14 : 12 }}>
       { !mobile && <ChartTitle pair={pair} whitelisted={whitelisted}></ChartTitle> }
-      <div ref={frameRef} className={bare ? 'chart-bleed' : undefined} style={{ position: 'relative', height: mobile ? 'max(300px, 50vh)' : 660 }}>
+      <div ref={frameRef} className={bare ? 'chart-bleed' : 'chart-card-bleed'} style={{ position: 'relative', height: mobile ? 'max(300px, 50vh)' : 660 }} onPointerDown={beginPan} onPointerUp={endPan} onPointerCancel={endPan}>
         <div style={{ position: 'absolute', inset: 0 }}>
           <ChartView
             key={ options.interval }
@@ -611,7 +645,7 @@ export function ChartWidget({
             volumeData={series.volume}
             onInit={(api) => fitChart(api)}
             onCrosshairMove={(e) => fitLegend(e)}
-            onVisibleLogicalRangeChange={(range) => fetchSeriesRef.current(range)}></ChartView>
+            onVisibleLogicalRangeChange={(range) => { fetchSeriesRef.current(range); scrubRange(range); }}></ChartView>
           { !mobile && <Box position="absolute" top="0" left="0" pl="3" pt="2" style={bare ? { zIndex: 1, paddingInlineStart: 'var(--shell-pad)' } : { zIndex: 1 }}>
             {
               pair?.primaryAsset && pair?.secondaryAsset &&
@@ -635,7 +669,7 @@ export function ChartWidget({
         </div>
       </div>
       <div className="chart-foot">
-        <Select.Root size="1" value={ String(options.interval) } onValueChange={(v) => {
+        <Select.Root size="3" value={ String(options.interval) } onValueChange={(v) => {
           onOptionsChange(prev => ({ ...prev, interval: parseInt(v) }));
           fetchGenRef.current++;
           fetchingRef.current = false;

@@ -1626,7 +1626,7 @@ button.btn-cta.rt-Button {
   border-radius: var(--r-md);
 }
 
-.btn-block, .chart-bare .interval-select {
+.btn-block {
   width: 100%;
 }
 
@@ -1897,6 +1897,10 @@ button.btn-cta.rt-Button {
   margin-inline: calc(-1 * var(--shell-pad));
 }
 
+.chart-card-bleed {
+  margin-inline: -14px;
+}
+
 .interval-select {
   min-width: 72px;
 }
@@ -1916,6 +1920,13 @@ button.btn-cta.rt-Button {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+@media (max-width: 800px) {
+  .chart-foot {
+    margin-top: 0;
+    border-top: 0;
+  }
 }
 
 .chart-foot-next {
@@ -3006,6 +3017,21 @@ button.rt-Trigger.srow, button.rt-ResetAlertDialogTrigger.srow {
 .settled-toggle.on:hover {
   color: var(--info);
   filter: brightness(1.1);
+}
+
+.history-select.rt-SelectTrigger {
+  background-color: transparent;
+  color: var(--info);
+}
+
+.history-select.rt-SelectTrigger .rt-SelectTriggerInner {
+  color: inherit;
+  opacity: 1;
+}
+
+.history-select.rt-SelectTrigger:hover, .history-select.rt-SelectTrigger[data-state="open"] {
+  background-color: transparent;
+  filter: brightness(1.2);
 }
 
 .pair-list {
