@@ -1349,7 +1349,7 @@ export default function PortfolioPage() {
     const view = search.get('view') || '';
     return view.includes('historic-orders') ? 'orders' : (view.includes('historic-pools') ? 'pools' : (view.includes('historic-delegated-pools') ? 'delegated' : null));
   });
-  const [assetsReady, setAssetsReady] = useState(false);
+  const [assetsReady, setAssetsReady] = useState<boolean>(AppData.ssr?.balances != null);
   const [swapPair, setSwapPair] = useState<{ primary: AssetId | null, secondary: AssetId | null }>(urlQuery.current.pair ?? { primary: null, secondary: null });
   const [routerSwap, setRouterSwap] = useState<MarketSwapQuery>({ amountIn: '', slippage: '' });
   const [pairTerm, setPairTerm] = useState<string>('');
