@@ -559,7 +559,7 @@ function MarketRouter(props: {
   const superMobile = typeof document != 'undefined' && document.body.clientWidth <= 400;
   const [polyAssets, setPolyAssets] = useState<PolyAsset[]>([]);
   const [secondaryPoly, setSecondaryPoly] = useState<PolyAsset[] | null>(null);
-  const [state, setState] = useState<SwapState>({ amountIn: '', amountOut: '', slippage: '0.50%' });
+  const [state, setState] = useState<SwapState>({ amountIn: '', amountOut: '', slippage: '1.00%' });
   const [bestPaths, setBestPaths] = useState<RouterPath[] | null>(null);
   const [convervative, setConservative] = useState(false);
   const [loadingPoly, setLoadingPoly] = useState<boolean>(false);
@@ -727,7 +727,7 @@ function MarketRouter(props: {
       setState({
         amountIn: props.initialAmountIn ?? (prev?.amountIn || ''),
         amountOut: '',
-        slippage: props.initialSlippage ?? (prev?.slippage || '0.50%')
+        slippage: props.initialSlippage ?? (prev?.slippage || '1.00%')
       });
     } else if (prev != null) {
       setState({
@@ -824,16 +824,16 @@ function MarketRouter(props: {
         <div className="lab"><span>Max slippage</span><span style={{ color: 'var(--text-3)' }}>max value loss { state.slippage || '0%' }</span></div>
         <div className="val" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-            <TextField.Root className="slip-field" placeholder="0.50" value={state.slippage.replace('%', '')} onChange={(e) => {
+            <TextField.Root className="slip-field" placeholder="1.00" value={state.slippage.replace('%', '')} onChange={(e) => {
               const digits = e.target.value.replace(/[^0-9.]/g, '');
               updateState(prev => ({ ...prev, slippage: digits.length ? digits + '%' : '' }));
             }} />
             <span className="dim" style={{ fontWeight: 700, fontSize: 15 }}>%</span>
           </span>
           <span style={{ display: 'inline-flex', gap: 6 }}>
-            <button className={ 'pct' + (slipNumeric.eq(0.25) ? ' hot' : '') } onClick={() => updateState(prev => ({ ...prev, slippage: '0.25%' }))}>0.25</button>
+            <button className={ 'pct' + (slipNumeric.eq(0.1) ? ' hot' : '') } onClick={() => updateState(prev => ({ ...prev, slippage: '0.10%' }))}>0.10</button>
             <button className={ 'pct' + (slipNumeric.eq(0.5) ? ' hot' : '') } onClick={() => updateState(prev => ({ ...prev, slippage: '0.50%' }))}>0.50</button>
-            <button className={ 'pct' + (slipNumeric.eq(1) ? ' hot' : '') } onClick={() => updateState(prev => ({ ...prev, slippage: '1.00%' }))}>1.00</button>
+            <button className={ 'pct' + (slipNumeric.eq(1.0) ? ' hot' : '') } onClick={() => updateState(prev => ({ ...prev, slippage: '1.00%' }))}>1.00</button>
           </span>
         </div>
       </div>

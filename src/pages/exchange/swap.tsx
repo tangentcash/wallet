@@ -375,11 +375,11 @@ function SlippageGear({ slippage, setSlippage, error, warn }: { slippage: string
       <Dialog.Title style={{ fontWeight: 750, fontSize: 16, margin: '0 0 14px', color: 'var(--text)' }}>Max slippage</Dialog.Title>
       <div className="ams-new-slip">
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          <input className="ams-slip" value={slippage} placeholder="0.50" inputMode="decimal" onChange={(event) => setSlippage(event.target.value.replace(/[^0-9.]/g, ''))} />
+          <input className="ams-slip" value={slippage} placeholder="1.00" inputMode="decimal" onChange={(event) => setSlippage(event.target.value.replace(/[^0-9.]/g, ''))} />
           <span className="dim tiny">%</span>
         </span>
         <span style={{ display: 'inline-flex', gap: 8 }}>
-          {['0.25', '0.50', '1.00'].map((preset) => <button key={preset} className={'pct' + (slippage == preset ? ' hot' : '')} onClick={() => setSlippage(preset)}>{preset}</button>)}
+          {['0.10', '0.50', '1.00'].map((preset) => <button key={preset} className={'pct' + (slippage == preset ? ' hot' : '')} onClick={() => setSlippage(preset)}>{preset}</button>)}
         </span>
       </div>
       {error != null ? <div className={'ams-error' + (warn != null && warn ? ' ams-error-warn' : '')}>{error}</div> : null}
@@ -522,7 +522,7 @@ export function BookingUI(props: { onRouter?: () => any }) {
       pay: parseAssetRef(search.get('in')),
       recv: parseAssetRef(search.get('out')),
       amount: amount != null && /^[0-9]*\.?[0-9]+$/.test(amount) ? amount : '',
-      slippage: fraction != null && fraction.gte(0) && fraction.lte(1) ? fraction.multipliedBy(100).toFixed(2) : '0.50',
+      slippage: fraction != null && fraction.gte(0) && fraction.lte(1) ? fraction.multipliedBy(100).toFixed(2) : '1.00',
       address: address != null && address.trim().length > 0 ? address.trim().substring(0, 128) : ''
     };
   }, []);
@@ -755,13 +755,13 @@ export function BookingUI(props: { onRouter?: () => any }) {
       <div className="lab"><span>Max slippage</span><span style={{ color: 'var(--text-3)' }}>max value loss { slippage.length > 0 ? slippage + '%' : '0%' }</span></div>
       <div className="val" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-          <TextField.Root className="slip-field" placeholder="0.50" value={slippage} onChange={(event) => setSlippage(event.target.value.replace(/[^0-9.]/g, ''))} />
+          <TextField.Root className="slip-field" placeholder="1.00" value={slippage} onChange={(event) => setSlippage(event.target.value.replace(/[^0-9.]/g, ''))} />
           <span className="dim" style={{ fontWeight: 700, fontSize: 15 }}>%</span>
         </span>
         <span style={{ display: 'inline-flex', gap: 6 }}>
-          <button className={ 'pct' + (slipNumeric.eq(0.25) ? ' hot' : '') } onClick={() => setSlippage('0.25')}>0.25</button>
+          <button className={ 'pct' + (slipNumeric.eq(0.1) ? ' hot' : '') } onClick={() => setSlippage('0.10')}>0.10</button>
           <button className={ 'pct' + (slipNumeric.eq(0.5) ? ' hot' : '') } onClick={() => setSlippage('0.50')}>0.50</button>
-          <button className={ 'pct' + (slipNumeric.eq(1) ? ' hot' : '') } onClick={() => setSlippage('1.00')}>1.00</button>
+          <button className={ 'pct' + (slipNumeric.eq(1.0) ? ' hot' : '') } onClick={() => setSlippage('1.00')}>1.00</button>
         </span>
       </div>
       <div className="lab" style={{ marginTop: 14 }}><span>Receiver address</span>{ destinationChain != null ? <span style={{ color: 'var(--text-3)' }}>on { destinationChain }</span> : null }</div>
@@ -774,7 +774,7 @@ export function BookingUI(props: { onRouter?: () => any }) {
       { booking ? 'Booking…' : payAsset != null && receiveAsset != null ? `Swap ${payAsset.token || payAsset.chain} to ${receiveAsset.token || receiveAsset.chain}` : 'Swap tokens' }
     </Button> : <button className="btn-block" disabled style={{ background: 'var(--elev)', color: 'var(--text-3)', border: 0, borderRadius: 'var(--r-md)', height: 48, fontWeight: 700, fontSize: 14, cursor: 'not-allowed', opacity: 0.6 }}>{ contract == null ? 'Atomic swaps not supported' : quote?.error != null ? 'No routes for the swap.' : 'Swap tokens' }</button> }
     {quote?.received != null && amountInNumeric.gt(0) && payAsset != null && receiveAsset != null ? <div className="ams-fee-line" style={{ marginTop: 12 }}>1 {payAsset.token || payAsset.chain} ≈ {toFancyMoney(null, new BigNumber(quote.received).div(amountIn))} {receiveAsset.token || receiveAsset.chain}{bridge != null ? <span className="dim tiny"> · {toFancyMoney(null, bridge.feeRate)} {baseSymbol} gas fee{fiatValue(equity, baseAsset, bridge.feeRate) != null ? ` (${fiatValue(equity, baseAsset, bridge.feeRate)})` : ''}</span> : null}</div> : null}
-    {!slippageOk ? <BookingError>{/^\d*\.?\d+$/.test(slippage) ? 'max slippage is 50% - higher trades far below market' : 'set a slippage value, e.g. 0.50'}</BookingError> : null}
+    {!slippageOk ? <BookingError>{/^\d*\.?\d+$/.test(slippage) ? 'max slippage is 50% - higher trades far below market' : 'set a slippage value, e.g. 1.00'}</BookingError> : null}
     {addressError != null ? <BookingError>{addressError}</BookingError> : null}
     {sameAsset ? <BookingError>choose two different assets</BookingError> : null}
     {quote?.error != null ? <BookingError>{quote.error}</BookingError> : null}
@@ -1016,7 +1016,7 @@ function Authorize({ booking, context, sequencer, onDone, onOut, onError }: {
   const [routing, setRouting] = useState(context?.routingAddress ?? '');
   const initialized = useRef(false);
   const [outAsset, setOutAsset] = useState<AssetId | null>(null);
-  const [slippage, setSlippage] = useState('0.50');
+  const [slippage, setSlippage] = useState('1.00');
   const [route, setRoute] = useState<{ legs: SwapLeg[], feeLegs: SwapLeg[], received: string | null, bridge: Bridge | null, capped: boolean, quota: SendQuota | null } | null>(null);
   const [requoting, setRequoting] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
@@ -1031,7 +1031,7 @@ function Authorize({ booking, context, sequencer, onDone, onOut, onError }: {
       return null;
 
     const last = context.tokenPath.length > 0 ? context.tokenPath[context.tokenPath.length - 1] : null;
-    return { outAssetId: last?.asset ?? '', slippage: last?.slippage ?? '0.50' };
+    return { outAssetId: last?.asset ?? '', slippage: last?.slippage ?? '1.00' };
   }, [context]);
   const outAssetId = useMemo(() => outAsset?.id ?? '', [outAsset]);
   const reclaim = useMemo(() => outAsset != null && context != null && outAsset.id == context.asset, [outAsset, context]);

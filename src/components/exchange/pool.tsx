@@ -43,7 +43,7 @@ function DlpAmount(props: { label: string, meta?: string, asset: AssetId, value:
       </div>
       <div className="pct-row">
         <button type="button" className={ 'pct' + (near(0.25) ? ' hot' : '') } onClick={() => set(0.25)}>25%</button>
-        <button type="button" className={ 'pct' + (near(0.5) ? ' hot' : '') } onClick={() => set(0.5)}>50%</button>
+        <button type="button" className={ 'pct' + (near(0.50) ? ' hot' : '') } onClick={() => set(0.50)}>50%</button>
         <button type="button" className={ 'pct' + (near(0.75) ? ' hot' : '') } onClick={() => set(0.75)}>75%</button>
         <button type="button" className={ 'pct' + (isFullWithdraw(props.max, amount) ? ' hot' : '') } onClick={() => set(1)}>Max</button>
       </div>
@@ -580,6 +580,7 @@ export function DelegatedPoolView(props: { item: DelegatedPool, assets: Balance[
               <PerformerButton name={ (mode == 'deposit' ? 'Deposit ' : 'Withdraw ' + (flex ? (exit == 'primary' ? symP : symQ) + ' from ' : '')) + symP + 'x' + symQ + ' DLP' } className="btn-sm btn-brand" style={{ width: '100%' }} title={ mode == 'deposit' ? 'Review deposit' : 'Review withdrawal' } description={mode == 'deposit' ? (wrapPlan && wrapPlan.length ? 'Other-network versions of your tokens will be converted into the pool asset 1:1 automatically, then the smart contract will add your deposit into the delegated LP and allocate your position' : 'Smart contract will add your deposit into the delegated LP and allocate your position') : flex ? 'Both sides of the position are withdrawn and ' + (exit == 'primary' ? symQ : symP) + ' is swapped into ' + (exit == 'primary' ? symP : symQ) + ' at the current market rate' : 'Smart contract will re-pay your deposit and deallocate the position'} color={mode == 'deposit' ? 'jade' : 'red'} disabled={!payload || wrapPlan == null} onBuild={async () => {
                 if (!payload)
                   return null;
+
                 if (mode == 'withdraw') {
                   const results = [await Builder.withdrawLiquidity(payload)];
                   if (flex) {
@@ -589,14 +590,16 @@ export function DelegatedPoolView(props: { item: DelegatedPool, assets: Balance[
                       const usable = paths.filter((path) => !path.some((leg) => leg.capped));
                       if (!usable.length)
                         throw new Error('Not enough liquidity to swap ' + UiUtil.toAssetSymbol(flex.unwanted) + ' within slippage; the swap is all-or-none');
+
                       const path = usable.reduce((best, candidate) => candidate[candidate.length - 1].output.min.gt(best[best.length - 1].output.min) ? candidate : best, usable[0]);
-                      const legs = await Builder.swap({ tokenIn: flex.unwanted, tokenOut: flex.wanted, amountIn: swapIn.toString(), amountOut: '', slippage: '0.5', path: path, pays: { [flex.unwanted.id]: swapIn.toString() } });
+                      const legs = await Builder.swap({ tokenIn: flex.unwanted, tokenOut: flex.wanted, amountIn: swapIn.toString(), amountOut: '', slippage: '1.0', path: path, pays: { [flex.unwanted.id]: swapIn.toString() } });
                       legs[0].body.function = '>' + legs[0].body.function;
                       results.push(...legs);
                     }
                   }
                   return results;
                 }
+
                 const results: BuilderResult[] = [];
                 for (const leg of (wrapPlan || []))
                   results.push(await Builder.payUnifiedAsset({ pays: { [leg.entry.id]: leg.value.toString() }, primaryAssetHash: AssetId.fromHandle(leg.entry.chain || '').id, secondaryAssetHash: leg.target.id }));

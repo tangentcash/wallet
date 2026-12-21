@@ -505,11 +505,11 @@ export function Maker(props: {
         <div className="field-lite">
           <div className="lab"><span>Max slippage</span><span style={{ color: 'var(--text-3)' }}>max value loss</span></div>
           <div className="val" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <div style={{ flex: 1 }}><TextField.Root placeholder="0.5%" type="text" value={state.slippage} onChange={(e) => updateState(prev => ({ ...prev, slippage: TextUtil.toValueOrPercent(prev.slippage, e.target.value) }))} /></div>
+            <div style={{ flex: 1 }}><TextField.Root placeholder="1.0%" type="text" value={state.slippage} onChange={(e) => updateState(prev => ({ ...prev, slippage: TextUtil.toValueOrPercent(prev.slippage, e.target.value) }))} /></div>
             <div style={{ display: 'flex', gap: 6 }}>
               <button className={ 'pct' + (state.slippage == '0.1%' ? ' hot' : '') } onClick={() => updateState(prev => ({ ...prev, slippage: '0.1%' }))}>0.1</button>
               <button className={ 'pct' + (state.slippage == '0.5%' ? ' hot' : '') } onClick={() => updateState(prev => ({ ...prev, slippage: '0.5%' }))}>0.5</button>
-              <button className={ 'pct' + (state.slippage == '1%' ? ' hot' : '') } onClick={() => updateState(prev => ({ ...prev, slippage: '1%' }))}>1.0</button>
+              <button className={ 'pct' + (state.slippage == '1.0%' ? ' hot' : '') } onClick={() => updateState(prev => ({ ...prev, slippage: '1.0%' }))}>1.0</button>
             </div>
           </div>
         </div>
