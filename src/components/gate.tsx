@@ -247,7 +247,7 @@ export default function WalletGate(): ReactNode {
               !options.add && !AppData.isWalletExists() &&
               <>
                 <div className="page-title" style={{ fontSize: 26, whiteSpace: 'nowrap' }}>Your keys, your tangent</div>
-                <div className="page-sub" style={{ marginTop: 8 }}>Non-custodial. No email, no servers.</div>
+                <div className="page-sub" style={{ marginTop: 8 }}>Non-custodial. No email, no sign up.</div>
               </>
             }
             {

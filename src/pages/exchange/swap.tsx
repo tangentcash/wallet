@@ -504,7 +504,7 @@ function SwapHistory() {
     }
   </div>;
 }
-export function BookingUI(props: { onRouter?: () => any }) {
+export function BookingUI(props: { onRouter: () => any }) {
   const navigate = useNavigate();
   const equity = useEquity();
   const [contract, setContract] = useState<{ account: string } | null>(Exchange.amsContract());
@@ -715,12 +715,8 @@ export function BookingUI(props: { onRouter?: () => any }) {
   return <>
     <div>
     <div className="card-head" style={{ margin: '4px 2px 10px' }}>
-      <div className="card-title">Atomic swap</div>
-      {
-        props.onRouter != null ?
-        <button className="settled-toggle" style={{ color: 'var(--info)', background: 'none' }} onClick={props.onRouter}>Simple swap</button> :
-        <Link to="/?view=router" className="settled-toggle" style={{ textDecoration: 'none', color: 'var(--info)' }}>Simple swap</Link>
-      }
+      <div className="card-title">Atomic router</div>
+      <button className="settled-toggle" style={{ color: 'var(--info)', background: 'none' }} onClick={props.onRouter}>Swap within wallet</button>
     </div>
     <div className="swap-box">
       <div className="swap-lab"><span>Pay · any token</span><span>{ fiatValue(equity, payAsset?.id, amountIn.length > 0 ? amountIn : '0') }</span></div>
@@ -772,7 +768,7 @@ export function BookingUI(props: { onRouter?: () => any }) {
     </div>
     { ready || quoting || booking ? <Button className="btn-brand btn-cta btn-block" color="jade" disabled={!ready} loading={quoting || booking} onClick={submit}>
       { booking ? 'Booking…' : payAsset != null && receiveAsset != null ? `Swap ${payAsset.token || payAsset.chain} to ${receiveAsset.token || receiveAsset.chain}` : 'Swap tokens' }
-    </Button> : <button className="btn-block" disabled style={{ background: 'var(--elev)', color: 'var(--text-3)', border: 0, borderRadius: 'var(--r-md)', height: 48, fontWeight: 700, fontSize: 14, cursor: 'not-allowed', opacity: 0.6 }}>{ contract == null ? 'Atomic swaps not supported' : quote?.error != null ? 'No routes for the swap.' : 'Swap tokens' }</button> }
+    </Button> : <button className="btn-block" disabled style={{ background: 'var(--elev)', color: 'var(--text-3)', border: 0, borderRadius: 'var(--r-md)', height: 48, fontWeight: 700, fontSize: 14, cursor: 'not-allowed', opacity: 0.6 }}>{ contract == null ? 'AMS contract not supported' : quote?.error != null ? 'No routes for the swap.' : 'Swap tokens' }</button> }
     {quote?.received != null && amountInNumeric.gt(0) && payAsset != null && receiveAsset != null ? <div className="ams-fee-line" style={{ marginTop: 12 }}>1 {payAsset.token || payAsset.chain} ≈ {toFancyMoney(null, new BigNumber(quote.received).div(amountIn))} {receiveAsset.token || receiveAsset.chain}{bridge != null ? <span className="dim tiny"> · {toFancyMoney(null, bridge.feeRate)} {baseSymbol} gas fee{fiatValue(equity, baseAsset, bridge.feeRate) != null ? ` (${fiatValue(equity, baseAsset, bridge.feeRate)})` : ''}</span> : null}</div> : null}
     {!slippageOk ? <BookingError>{/^\d*\.?\d+$/.test(slippage) ? 'max slippage is 50% - higher trades far below market' : 'set a slippage value, e.g. 1.00'}</BookingError> : null}
     {addressError != null ? <BookingError>{addressError}</BookingError> : null}
@@ -780,7 +776,7 @@ export function BookingUI(props: { onRouter?: () => any }) {
     {quote?.error != null ? <BookingError>{quote.error}</BookingError> : null}
     {feeError != null ? <BookingError>{feeError}</BookingError> : null}
     {error != null ? <BookingError>{error}</BookingError> : null}
-    {quote?.capped === true && new BigNumber(amountIn || '0').gt(0) ? <BookingError><b>Cannot route the full amount.</b> Only part of it is fillable within the slippage limit and available liquidity — atomic swaps are all-or-none and will not execute. Lower the amount or raise max slippage.</BookingError> : null}
+    {quote?.capped === true && new BigNumber(amountIn || '0').gt(0) ? <BookingError><b>Cannot route the full amount.</b> Only part of it is fillable within the slippage limit and available liquidity. Lower the amount or raise max slippage.</BookingError> : null}
   </div>
     <SwapHistory />
   </>;

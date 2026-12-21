@@ -763,10 +763,10 @@ function MarketRouter(props: {
   return (
     <Box>
       <div className="card-head" style={{ margin: '4px 2px 10px' }}>
-        <div className="card-title">Simple swaps</div>
+        <div className="card-title">Wallet router</div>
         {
           Exchange.amsContract() && props.onAtomic != null &&
-          <button className="settled-toggle" style={{ color: 'var(--info)', background: 'none' }} onClick={props.onAtomic}>Atomic swaps</button>
+          <button className="settled-toggle" style={{ color: 'var(--info)', background: 'none' }} onClick={props.onAtomic}>Swap without wallet</button>
         }
       </div>
       <div className="swap-box">
@@ -1687,7 +1687,7 @@ export default function PortfolioPage() {
         </Box>
       }
       <Box style={{ marginTop: 2 }}>
-        <SegmentedControl.Root className="on-page" value={tab} radius="full" size="3" mb="5" onValueChange={(value) => openTab(value as 'trade' | 'swap' | 'earn' | 'wallet')}>
+        <SegmentedControl.Root className="on-page" value={tab} radius="full" size="3" mb="4" onValueChange={(value) => openTab(value as 'trade' | 'swap' | 'earn' | 'wallet')}>
           { baseAddress != null && <SegmentedControl.Item value="wallet"><Text size="2">Balance</Text></SegmentedControl.Item> }
           <SegmentedControl.Item value="swap"><Text size="2">Swap</Text></SegmentedControl.Item>
           <SegmentedControl.Item value="trade"><Text size="2">Trade</Text></SegmentedControl.Item>
@@ -1807,27 +1807,13 @@ export default function PortfolioPage() {
                   <div className="empty">
                     <div className="art"><Icon path={mdiWalletOutline} size={1.4}></Icon></div>
                     <h4>Nothing to show</h4>
-                    <p>Deposit, trade or provide liquidity - activity appears here.</p>
+                    <p>Account activity appears here.</p>
                   </div>
                 </div>
               </>
             }
-            <p className="tiny dim" style={{ marginTop: 16, textAlign: 'center' }}>Assets, orders and liquidity are on-chain. USD values and estimates come from the DEX indexer.</p>
             {
-              historic == null &&
-              <Box style={{ display: 'flex', justifyContent: 'center', marginTop: 20 }}>
-                <Select.Root size="2" value="" onValueChange={(next) => { if (next.length > 0) setView('wallet-historic-' + next); }}>
-                  <Select.Trigger className="history-select" variant="ghost" color="sky" placeholder="View past activity" aria-label="View past activity"></Select.Trigger>
-                  <Select.Content position="popper">
-                    <Select.Item value="delegated-pools">Delegated liquidity</Select.Item>
-                    <Select.Item value="pools">Liquidity pools</Select.Item>
-                    <Select.Item value="orders">Past orders</Select.Item>
-                  </Select.Content>
-                </Select.Root>
-              </Box>
-            }
-            {
-              historic != null &&
+              historic != null ?
               <Box>
                 <div className="card-head" style={{ margin: '4px 2px 10px' }}>
                   <div className="card-title">{ historic == 'orders' ? 'Order history' : (historic == 'pools' ? 'Liquidity pools history' : 'Delegated liquidity history') }</div>
@@ -1881,6 +1867,16 @@ export default function PortfolioPage() {
                     { !loading && !orders.length && <div className="card fx-in"><div className="empty"><div className="art"><Icon path={mdiListBoxOutline} size={1.4}></Icon></div><h4>No historic orders</h4><p>Settled and cancelled orders will show up here.</p></div></div> }
                   </Box>
                 }
+              </Box> :
+              <Box style={{ display: 'flex', justifyContent: 'center', marginTop: 20 }}>
+                <Select.Root size="2" value="" onValueChange={(next) => { if (next.length > 0) setView('wallet-historic-' + next); }}>
+                  <Select.Trigger className="history-select" variant="ghost" color="sky" placeholder="View past on-chain activity" aria-label="View past on-chain activity"></Select.Trigger>
+                  <Select.Content position="popper">
+                    <Select.Item value="delegated-pools">Delegated liquidity</Select.Item>
+                    <Select.Item value="pools">Liquidity pools</Select.Item>
+                    <Select.Item value="orders">Past orders</Select.Item>
+                  </Select.Content>
+                </Select.Root>
               </Box>
             }
           </Box>
