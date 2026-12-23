@@ -1,17 +1,19 @@
-import { mdiAlertCircleOutline, mdiCheckBold, mdiCodeJson, mdiProfessionalHexagon, mdiShovel } from "@mdi/js";
-import { Box, Button, DropdownMenu, Flex, Heading, IconButton, Progress, Select, Text, TextField, Tooltip } from "@radix-ui/themes";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { mdiAlertCircleOutline, mdiCheckBold, mdiClose, mdiCodeJson, mdiFormatRotate90, mdiMinus, mdiPlus, mdiProfessionalHexagon, mdiShovel } from "@mdi/js";
+import { Box, Button, DropdownMenu, Flex, Heading, IconButton, Progress, Select, Spinner, Text, TextField, Tooltip } from "@radix-ui/themes";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEffectAsync } from "../core/react";
 import { useNavigate, useSearchParams } from "react-router";
 import { AlertBox, AlertType } from "../components/alert";
 import { AssetId, ByteUtil, Chain, Signing, Uint256, Hashsig, Pubkeyhash, Pubkey, Seckey, Pow256 } from "tangentsdk/algorithm";
 import { SummaryState, EventResolver, RPC, TransactionOutput } from "tangentsdk/rpc";
+import { Assetlist } from "tangentsdk/assetlist";
 import { Whitelist } from "tangentsdk/whitelist";
 import { UiUtil } from "tangentsdk/ui";
 import { Ledger, Transactions } from "tangentsdk/schema";
 import { TextUtil } from "tangentsdk/text";
 import { AppData, usePageTitle, useSsrPageMeta, type SsrPage } from "../core/app";
 import { decodeTxParam } from "../core/utils";
+import { NativeBuilder, TransferRecipient, WithdrawQuote } from "../core/program";
 import { AssetImage } from "../components/asset-image";
 import { AssetName } from "../components/asset-name";
 import { TransactionView } from "../components/transaction";
@@ -20,6 +22,14 @@ import WalletHead from "../components/wallet-head";
 import BigNumber from "bignumber.js";
 import Icon from "../components/icon";
 import { mdiBookPlus, mdiBookRemove, mdiCashPlus, mdiCashRefund, mdiSwapHorizontalVariant, mdiWater, mdiWaterOff } from "@mdi/js";
+
+class ApproveTransaction {
+  hexMessage: string = '';
+  transaction: any = null;
+  type: number | null = null;
+  typename: string | null = null;
+  instruction: Uint8Array | null = null;
+}
 
 const NOTE_ICONS: Record<string, string> = {
   'swap': mdiSwapHorizontalVariant,
@@ -32,11 +42,11 @@ const NOTE_ICONS: Record<string, string> = {
   'water': mdiWater,
   'water-off': mdiWaterOff
 };
-
 const BALANCES_FRESH_MS = 5000;
-let balancesCache: { key: string, time: number, data: any[] } | null = null;
 const balancesPending = new Map<string, Promise<any[]>>();
+let balancesCache: { key: string, time: number, data: any[] } | null = null;
 let balancesGeneration = 0;
+let powChallengeCache: { blockHash: Uint256, solution: number } | null = null;
 function invalidateBalances(): void {
   ++balancesGeneration;
   balancesCache = null;
@@ -68,16 +78,6 @@ function fetchBalances(key: string, ownerAddress: string): Promise<any[]> {
   balancesPending.set(key, promise);
   return promise;
 }
-
-export class ApproveTransaction {
-  hexMessage: string = '';
-  transaction: any = null;
-  type: number | null = null;
-  typename: string | null = null;
-  instruction: Uint8Array | null = null;
-}
-
-let powChallengeCache: { blockHash: Uint256, solution: number } | null = null;
 async function toPowChallenge(ownerAddress: string, nonce: BigNumber, onProgress: (progress: number | null) => void): Promise<{ blockHash: Uint256, solution: number }> {
   if (powChallengeCache != null) {
     return powChallengeCache;
@@ -139,6 +139,20 @@ function toSimpleTransaction(input: any): Record<string, any> {
   }
   return output;
 }
+function toFeeQuantity(value: any): BigNumber {
+  if (BigNumber.isBigNumber(value))
+    return value as BigNumber;
+  if (typeof value == 'string' && value.length > 2 && value.startsWith('0x'))
+    return new BigNumber(value.substring(2), 16);
+  return new BigNumber(value == null || value == '' ? 0 : value);
+}
+function IconButton2(props: { index: number, total: number, onAdd: () => void, onRemove: () => void }) {
+  return (
+    <button className="pct" style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={props.index == 0 ? props.onAdd : props.onRemove}>
+      <Icon path={props.index == 0 ? mdiPlus : mdiMinus} size={0.6}></Icon>{ props.index == 0 ? 'Add' : 'Remove' }
+    </button>
+  );
+}
 function DropdownMenuAuto(props: { props: { programError: string | null, loadingTransaction: boolean, loadingGasPriceAndPrice: boolean, calculateTransactionGas: (percentile: number) => Promise<boolean> } }) {
   const { programError, loadingTransaction, loadingGasPriceAndPrice, calculateTransactionGas } = props.props;
   const disabled = !!programError || loadingTransaction || loadingGasPriceAndPrice;
@@ -160,6 +174,613 @@ function DropdownMenuAuto(props: { props: { programError: string | null, loading
     </DropdownMenu.Root>
   );
 }
+function PayForm(props: {
+  assets: any[],
+  asset: number,
+  initialAddress?: string,
+  onCompose: (transaction: string | null) => void,
+  onStateChange: (state: { error: string | null, ready: boolean }) => void
+}) {
+  const ownerAddress = AppData.getWalletAddress() || '';
+  const [to, setTo] = useState<TransferRecipient[]>([{ address: props.initialAddress || '', value: '' }]);
+  const payAsset = props.asset != -1 ? props.assets[props.asset] : null;
+  const assetChain: string = payAsset?.asset?.chain ?? '';
+  const isNativeAsset = payAsset != null && assetChain == Chain.policy.TOKEN_NAME;
+  const [route, setRoute] = useState<{ vault: string, fee: BigNumber | null } | null>(null);
+  const routeRef = useRef<{ vault: string, fee: BigNumber | null } | null>(null);
+  const routePending = useRef<Promise<{ vault: string, fee: BigNumber | null } | null> | null>(null);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const [quotes, setQuotes] = useState<WithdrawQuote[]>([]);
+  const [quoteIndex, setQuoteIndex] = useState<number | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const quoteBusy = useRef<boolean>(false);
+  const lastQuoted = useRef<string | null>(null);
+  const sendingValue = useMemo((): BigNumber => to.reduce((value, next) => {
+    try {
+      const numeric = new BigNumber(String(next.value).trim());
+      return numeric.isFinite() && numeric.isPositive() ? value.plus(numeric) : value;
+    } catch {
+      return value;
+    }
+  }, new BigNumber(0)), [to]);
+  const singleAddress = to.length == 1 ? String(to[0]?.address || '').trim() : '';
+  const offChain = payAsset != null && !isNativeAsset && to.length == 1 && singleAddress.length > 0 && Signing.decodeAddress(singleAddress) == null;
+  const selectedQuote = quoteIndex != null ? quotes[quoteIndex] ?? null : null;
+  const baseFee = route != null && route.fee != null ? BigNumber.max(0, route.fee) : null;
+  const error = useMemo((): string | null => {
+    if (payAsset == null)
+      return props.assets.length == 0 ? null : 'Select paying asset';
+
+    if (offChain) {
+      try {
+        const numeric = new BigNumber(String(to[0].value).trim());
+        if (!numeric.isFinite() || !numeric.isPositive())
+          throw false;
+      } catch {
+        return `Type in the valid ${UiUtil.toAssetSymbol(payAsset.asset)} amount to send`;
+      }
+
+      if (routeLoading)
+        return 'Looking for a vault to send from';
+
+      if (route == null)
+        return 'Failed to find a vault to send from';
+
+      if (quoteIndex != null && quotes[quoteIndex] == null)
+        return 'No active custom fee quote: refresh the quotes or use the vault fee rate';
+
+      const total = new BigNumber(String(to[0].value).trim()).plus(route.fee != null && assetChain == payAsset.asset.chain ? BigNumber.max(0, route.fee) : 0);
+      if (total.gt(payAsset.balance))
+        return `Sending too much ${UiUtil.toAssetSymbol(payAsset.asset)}`;
+
+      return null;
+    }
+
+    for (let i = 0; i < to.length; i++) {
+      const payment = to[i];
+      const address = String(payment.address || '').trim();
+      if (address == ownerAddress)
+        return `Payment ${i + 1}: paying to yourself`;
+
+      const publicKeyHash = Signing.decodeAddress(address);
+      if (!publicKeyHash || publicKeyHash.data.length != 20)
+        return isNativeAsset || to.length > 1 ? `Payment ${i + 1}: not a valid tangent address` : `Payment ${i + 1}: type in a Tangent or ${Assetlist.toName(AssetId.fromHandle(assetChain))} address`;
+
+      try {
+        const numeric = new BigNumber(String(payment.value).trim());
+        if (!numeric.isFinite() || !numeric.isPositive())
+          throw false;
+      } catch {
+        return `Payment ${i + 1}: not a valid value`;
+      }
+    }
+
+    if (!sendingValue.gt(0))
+      return 'Spending too little';
+    else if (sendingValue.gt(payAsset.balance))
+      return 'Spending too much';
+
+    return null;
+  }, [payAsset, props.assets, to, ownerAddress, sendingValue, offChain, route, routeLoading, quoteIndex, quotes, assetChain]);
+  const update = useCallback((index: number, field: 'address' | 'value', value: string) => {
+    setTo((prev) => {
+      const copy = prev.map((item) => ({ ...item }));
+      copy[index][field] = value;
+      return copy;
+    });
+  }, []);
+  useEffect(() => {
+    routeRef.current = null;
+    setRoute(null);
+    setQuotes([]);
+    setQuoteIndex(null);
+  }, [payAsset?.asset?.id]);
+  const ensureRoute = useCallback(async (): Promise<{ vault: string, fee: BigNumber | null } | null> => {
+    if (payAsset == null || isNativeAsset)
+      return null;
+
+    if (routeRef.current != null)
+      return routeRef.current;
+
+    if (routePending.current != null)
+      return routePending.current;
+
+    const task = (async (): Promise<{ vault: string, fee: BigNumber | null } | null> => {
+      const assetId = new AssetId(payAsset.asset.id);
+      let list: { instance: { bridge_hash: string, fee_rate: string | number | null }, balances: { asset: AssetId, supply?: BigNumber }[] }[] | null = null;
+      try {
+        list = await RPC.fetchAll((offset, count) => RPC.getBestBridgeInstancesByBalance(assetId, offset, count));
+        if (!Array.isArray(list) || list.length == 0)
+          list = await RPC.fetchAll((offset, count) => RPC.getBestBridgeInstancesBySecurity(assetId, offset, count));
+      } catch {
+        list = null;
+      }
+
+      const entries = Array.isArray(list) ? list : [];
+      const supplyOf = (x: (typeof entries)[number]): BigNumber => {
+        const supply = x.balances.find((y) => y.asset.id == assetId.id)?.supply;
+        return supply != null ? supply : new BigNumber(0);
+      };
+
+      const feeToken = props.assets.find((x) => x.asset != null && x.asset.chain == assetId.chain);
+      const eligible = entries.filter((x) => {
+        if (feeToken == null || x.instance.fee_rate == null || !feeToken.balance.gt(0))
+          return false;
+
+        return supplyOf(x).gt(0) && feeToken.balance.gte(new BigNumber(x.instance.fee_rate!.toString()));
+      });
+
+      let bridge: (typeof entries)[number] | undefined = undefined;
+      for (const candidate of eligible) {
+        if (bridge == null) {
+          bridge = candidate;
+          continue;
+        }
+
+        const feeDiff = new BigNumber(candidate.instance.fee_rate!.toString()).comparedTo(new BigNumber(bridge.instance.fee_rate!.toString())) || 0;
+        if (feeDiff < 0 || (feeDiff == 0 && supplyOf(candidate).gt(supplyOf(bridge))))
+          bridge = candidate;
+      }
+
+      if (bridge == null)
+        bridge = entries.slice().sort((a, b) => supplyOf(b).comparedTo(supplyOf(a)) || 0)[0];
+      if (bridge == null)
+        return null;
+
+      const found = { vault: bridge.instance.bridge_hash, fee: bridge.instance.fee_rate != null ? new BigNumber(bridge.instance.fee_rate.toString()) : null };
+      routeRef.current = found;
+      setRoute(found);
+      return found;
+    })();
+
+    setRouteLoading(true);
+    routePending.current = task;
+    try {
+      return await task;
+    } finally {
+      routePending.current = null;
+      setRouteLoading(false);
+    }
+  }, [payAsset, isNativeAsset, props.assets]);
+  const refreshFeeQuote = useCallback(async (value: string) => {
+    if (payAsset == null || quoteBusy.current)
+      return;
+
+    quoteBusy.current = true;
+    lastQuoted.current = value;
+    setQuoteLoading(true);
+    try {
+      if (await ensureRoute() == null)
+        return;
+
+      const result = await RPC.estimateBridgeFee(new AssetId(payAsset.asset.id), value.length > 0 ? value : undefined);
+      const tip = toFeeQuantity(result?.tip || 0);
+      const available = (result != null && Array.isArray(result.quotes) ? result.quotes : [])
+        .map((item: any) => ({ chain: assetChain, signature: (item.signature || '') as string, fee: toFeeQuantity(item.fee), expiryBlockNumber: toFeeQuantity(item.expiryBlockNumber ?? item.expiry_block_number) }))
+        .filter((item: WithdrawQuote) => item.signature.length > 0 && item.fee.isFinite() && item.fee.gt(0) && item.expiryBlockNumber.gt(tip));
+      available.sort((left: WithdrawQuote, right: WithdrawQuote) => left.fee.comparedTo(right.fee) ?? 0);
+      setQuotes(available);
+      setQuoteIndex(available.length > 0 ? Math.floor(available.length / 2) : null);
+    } catch {
+      setQuotes([]);
+      setQuoteIndex(null);
+    } finally {
+      setQuoteLoading(false);
+      quoteBusy.current = false;
+    }
+  }, [payAsset?.asset?.id, assetChain, ensureRoute]);
+  useEffect(() => {
+    if (!offChain || error != null)
+      return;
+
+    refreshFeeQuote(String(to[0]?.value || ''));
+  }, [offChain, error, refreshFeeQuote]);
+  useEffect(() => {
+    if (!offChain || error != null)
+      return;
+
+    if (lastQuoted.current == String(to[0]?.value || ''))
+      return;
+
+    const handle = setTimeout(() => refreshFeeQuote(String(to[0]?.value || '')), 700);
+    return () => clearTimeout(handle);
+  }, [to[0]?.value, offChain, error, refreshFeeQuote]);
+  const setRemainingValue = useCallback((index: number) => {
+    if (payAsset == null)
+      return;
+
+    setTo((prev) => {
+      const copy = prev.map((item) => ({ ...item }));
+      let value = payAsset.balance.minus(sendingValue);
+      if (offChain && quoteIndex == null && baseFee != null && assetChain == payAsset.asset.chain)
+        value = value.minus(baseFee);
+      try {
+        const numeric = new BigNumber(String(copy[index].value).trim());
+        if (numeric.isFinite() && numeric.isPositive())
+          value = value.minus(numeric);
+      } catch { }
+      copy[index].value = value.lt(0) ? '0' : value.toString();
+      return copy;
+    });
+  }, [payAsset, sendingValue, offChain, quoteIndex, baseFee, assetChain]);
+  useEffect(() => {
+    setTo([{ address: props.initialAddress || '', value: '' }]);
+  }, [props.initialAddress]);
+  const compose = useCallback(async (): Promise<string | null> => {
+    if (error != null || payAsset == null)
+      return null;
+
+    try {
+      let transaction: string;
+      if (offChain) {
+        const activeRoute = route != null ? route : await ensureRoute();
+        if (activeRoute == null)
+          return null;
+
+        let activeQuote: WithdrawQuote | null = null;
+        if (quoteIndex != null && quotes[quoteIndex] != null) {
+          const tip = toFeeQuantity(await RPC.getBlockTipNumber());
+          if (!quotes[quoteIndex].expiryBlockNumber.gt(tip))
+            return null;
+
+          activeQuote = quotes[quoteIndex];
+        }
+        transaction = NativeBuilder.withdraw(new AssetId(payAsset.asset.id), activeRoute.vault, singleAddress, String(to[0].value).trim(), activeQuote);
+      } else {
+        transaction = NativeBuilder.transfer(new AssetId(payAsset.asset.id), to);
+      }
+
+      return transaction;
+    } catch (exception) {
+      AlertBox.open(AlertType.Error, (exception as Error).message);
+      return null;
+    }
+  }, [error, payAsset, to, offChain, route, ensureRoute, quoteIndex, quotes, singleAddress]);
+  useEffect(() => {
+    props.onStateChange({ error, ready: payAsset != null });
+  }, [error, payAsset, props.onStateChange]);
+  const composeTick = useRef(0);
+  useEffect(() => {
+    if (error != null || payAsset == null) {
+      props.onCompose(null);
+      return;
+    }
+
+    const tick = ++composeTick.current;
+    setTimeout(() => {
+      compose().then((transaction) => {
+        if (composeTick.current == tick)
+          props.onCompose(transaction);
+      });
+    }, 250);
+  }, [error, payAsset, compose, props]);
+  const chainName = payAsset != null ? Assetlist.toName(AssetId.fromHandle(assetChain)) : '';
+  const addressTooltip = payAsset == null ? 'Destination address' : to.length == 1 && !isNativeAsset ? 'Tangent address sends on-chain, external ' + chainName + ' address sends cross-chain via vault' : 'Send to tangent address';
+  return (
+    <Box mt="3">
+          {
+          <>
+            {
+              to.map((item, index) =>
+                <Box mt="4" key={index} className="pay-card">
+                  <Tooltip content={addressTooltip}>
+                    <TextField.Root className="mono flat-field" aria-label={'Receiver address' + (to.length > 1 ? ' #' + (index + 1) : '')} placeholder={'Receiver address' + (to.length > 1 ? ' #' + (index + 1) : '')} type="text" value={String(item.address)} onChange={(e) => update(index, 'address', e.target.value)} />
+                  </Tooltip>
+                  <div className="amount-box">
+                    <div className="row">
+                      <Tooltip content="Payment value received by account">
+                        <TextField.Root variant="soft" placeholder="0.0" type="number" value={String(item.value)} onChange={(e) => update(index, 'value', e.target.value)} />
+                      </Tooltip>
+                      {
+                        payAsset != null &&
+                        <span className="token-select static">
+                          <AssetImage asset={payAsset.asset} iconSize="24px"></AssetImage>
+                          { UiUtil.toAssetSymbol(payAsset.asset) }
+                        </span>
+                      }
+                    </div>
+                    <div className="pct-row">
+                      {
+                        [25, 50].map((percent) =>
+                          <button key={percent} className="pct" disabled={payAsset == null} onClick={() => payAsset != null && update(index, 'value', payAsset.balance.times(percent).dividedBy(100).toString())}>{ percent }%</button>
+                        )
+                      }
+                      <button className="pct hot" disabled={payAsset == null} onClick={() => setRemainingValue(index)}>Remaining</button>
+                      <IconButton2 index={index} total={to.length} onAdd={() => setTo((prev) => [...prev, { address: '', value: '' }])} onRemove={() => setTo((prev) => prev.filter((_, xi) => xi != index))} />
+                    </div>
+                  </div>
+                </Box>
+              )
+            }
+            {
+              offChain &&
+              <div style={{ color: 'var(--text-2)', fontSize: '13px', marginTop: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                <Tooltip content={selectedQuote != null ? 'Relayer-quoted network fee, valid until block #' + selectedQuote.expiryBlockNumber.toNumber() : 'Fee to be deducted from account balance'}>
+                  <span style={{ flex: 'none' }}>{ selectedQuote != null ? 'Network fee' : 'Vault fee' }</span>
+                </Tooltip>
+                <Flex gap="2" align="center">
+                  { quoteLoading || routeLoading ? <Spinner size="1" style={{ color: 'var(--text-2)' }} /> : null }
+                  <Select.Root size="2" value={quoteIndex == null ? 'baseline' : String(quoteIndex)} onValueChange={(next) => {
+                    if (next == 'baseline') {
+                      setQuoteIndex(null);
+                      return;
+                    }
+
+                    const index = Number(next);
+                    setQuoteIndex(Number.isInteger(index) && index >= 0 && index < quotes.length ? index : null);
+                  }}>
+                    <Select.Trigger variant="ghost" style={{ minWidth: 132, justifyContent: 'flex-end', color: 'var(--info)', backgroundColor: 'transparent' }} />
+                    <Select.Content color="gray" position="popper" align="end">
+                      <Select.Item value="baseline">Fixed · { baseFee != null ? UiUtil.toMoney(AssetId.fromHandle(assetChain), baseFee) : '' }</Select.Item>
+                      {
+                        quotes.map((item, index) =>
+                          <Select.Item key={item.signature} value={String(index)}>{ 'Floating · ' + UiUtil.toMoney(AssetId.fromHandle(assetChain), item.fee) }</Select.Item>
+                        )
+                      }
+                    </Select.Content>
+                  </Select.Root>
+                </Flex>
+              </div>
+            }
+          </>
+        }
+    </Box>
+  );
+}
+function SetupForm(props: {
+  blockchains: any[],
+  onCompose: (transaction: string | null) => void,
+  onStateChange: (state: { error: string | null, ready: boolean }) => void
+}) {
+  const [blockProduction, setBlockProduction] = useState<'keep' | 'enable' | 'disable'>('keep');
+  const [blockProductionStake, setBlockProductionStake] = useState('');
+  const [participation, setParticipation] = useState<'keep' | 'enable' | 'disable'>('keep');
+  const [participationStake, setParticipationStake] = useState('');
+  const [attestations, setAttestations] = useState<{ asset: AssetId, stake: string, unlock: boolean, minFee: string }[]>([]);
+  const [bridges, setBridges] = useState<{ asset: AssetId, securityLevel: string, feeRate: string }[]>([]);
+  const [migrations, setMigrations] = useState<{ broadcastHash: string, participant: string }[]>([]);
+  const chains = useMemo(() => (props.blockchains || []).filter((x) => x.chain != null && x.chain != Chain.policy.TOKEN_NAME), [props.blockchains]);
+  const attestationReservations = useMemo(() => new Set(attestations.map((x) => x.asset.chain || '')), [attestations]);
+  const bridgeReservations = useMemo(() => new Set(bridges.map((x) => x.asset.chain || '')), [bridges]);
+
+  const error = useMemo((): string | null => {
+    if (blockProduction == 'enable') {
+      const numeric = new BigNumber(blockProductionStake.trim());
+      if (!numeric.isFinite() || !numeric.gte(0))
+        return 'Invalid block production stake value';
+    }
+    if (participation == 'enable') {
+      const numeric = new BigNumber(participationStake.trim());
+      if (!numeric.isFinite() || !numeric.gte(0))
+        return 'Invalid vault participation stake value';
+    }
+    for (let i = 0; i < attestations.length; i++) {
+      const item = attestations[i];
+      if (item.unlock)
+        continue;
+      const stake = new BigNumber(item.stake.trim());
+      if (!stake.isFinite() || !stake.gte(0))
+        return `${item.asset.chain} attestation: invalid stake value`;
+      if (item.minFee.length > 0) {
+        const numeric = new BigNumber(item.minFee.trim());
+        if (!numeric.isFinite() || numeric.isNegative())
+          return `${item.asset.chain} attestation: invalid min fee value`;
+      }
+    }
+    for (let i = 0; i < bridges.length; i++) {
+      const item = bridges[i];
+      const numeric = new BigNumber(item.securityLevel.trim());
+      if (!numeric.isFinite() || numeric.isNegative() || numeric.integerValue().toString() != numeric.toString() || numeric.lt(Chain.policy.PARTICIPATION_COMMITTEE[0]) || numeric.gt(Chain.policy.PARTICIPATION_COMMITTEE[1]))
+        return `${item.asset.chain} vault: invalid security level`;
+      const fee = new BigNumber(item.feeRate.trim());
+      if (!fee.isFinite() || fee.lte(0))
+        return `${item.asset.chain} vault: invalid fee rate`;
+    }
+    const seen = new Set<string>();
+    for (let i = 0; i < migrations.length; i++) {
+      const item = migrations[i];
+      try {
+        const hash = new Uint256(item.broadcastHash);
+        if (!hash.gt(0) || seen.has(hash.toHex()))
+          throw false;
+        seen.add(hash.toHex());
+      } catch {
+        return `Migration ${i + 1}: invalid transaction hash`;
+      }
+    }
+    return null;
+  }, [blockProduction, blockProductionStake, participation, participationStake, attestations, bridges, migrations]);
+
+  const hasChanges = blockProduction != 'keep' || participation != 'keep' || attestations.length > 0 || bridges.length > 0 || migrations.length > 0;
+
+  const compose = useCallback((): string | null => {
+    if (error != null || !hasChanges)
+      return null;
+    try {
+      return NativeBuilder.setup(new AssetId(), {
+        blockProduction: blockProduction != 'keep' ? blockProduction : undefined,
+        blockProductionStake,
+        bridgeParticipation: participation != 'keep' ? participation : undefined,
+        bridgeParticipationStake: participationStake,
+        attestations: attestations.map((item) => ({ asset: item.asset, stake: item.unlock ? null : item.stake, minFee: item.minFee })),
+        bridges: bridges.map((item) => ({ asset: item.asset, securityLevel: item.securityLevel, feeRate: item.feeRate })),
+        migrations
+      });
+    } catch {
+      return null;
+    }
+  }, [error, hasChanges, blockProduction, blockProductionStake, participation, participationStake, attestations, bridges, migrations]);
+
+  useEffect(() => {
+    props.onCompose(compose());
+  }, [compose, props]);
+
+  useEffect(() => {
+    props.onStateChange({ error, ready: hasChanges });
+  }, [error, hasChanges, props.onStateChange]);
+
+  return (
+    <Box>
+      <Box mt="3">
+        <Box>
+            <Select.Root size="3" value={blockProduction} onValueChange={(value) => setBlockProduction(value as any)}>
+              <Select.Trigger variant="surface" style={{ width: '100%' }}></Select.Trigger>
+              <Select.Content color="gray">
+                <Select.Item value="keep" textValue="Keep current state">Keep current block production state</Select.Item>
+                <Select.Item value="enable"><Text style={{ color: 'var(--lime-11)' }}>ENABLE</Text> block production</Select.Item>
+                <Select.Item value="disable"><Text color="red">DISABLE</Text> block production</Select.Item>
+              </Select.Content>
+            </Select.Root>
+            {
+              blockProduction == 'enable' &&
+              <Tooltip content="Locking value to activate block production staking">
+                <TextField.Root mt="3" variant="surface" size="3" placeholder={'Block production stake in ' + UiUtil.toAssetSymbol(new AssetId())} type="number" value={blockProductionStake} onChange={(e) => setBlockProductionStake(e.target.value)} />
+              </Tooltip>
+            }
+          </Box>
+        <Box mt="3">
+            <Select.Root size="3" value={participation} onValueChange={(value) => setParticipation(value as any)}>
+              <Select.Trigger variant="surface" style={{ width: '100%' }}></Select.Trigger>
+              <Select.Content color="gray">
+                <Select.Item value="keep" textValue="Keep current state">Keep current vault participation state</Select.Item>
+                <Select.Item value="enable"><Text style={{ color: 'var(--accent-11)' }}>ENABLE</Text> vault participation</Select.Item>
+                <Select.Item value="disable"><Text color="red">DISABLE</Text> vault participation</Select.Item>
+              </Select.Content>
+            </Select.Root>
+            {
+              participation == 'enable' &&
+              <Tooltip content="Locking value to activate vault participation staking">
+                <TextField.Root mt="3" variant="surface" size="3" placeholder={'Vault participation stake in ' + UiUtil.toAssetSymbol(new AssetId())} type="number" value={participationStake} onChange={(e) => setParticipationStake(e.target.value)} />
+              </Tooltip>
+            }
+          </Box>
+        <Box mt="3">
+            {
+              attestations.map((item, index) =>
+                <Box mt="3" key={index} className="pay-card setup-card">
+                  <Flex align="center" justify="between" style={{ marginBottom: 8 }}>
+                    <Flex align="center" gap="2">
+                      <AssetImage asset={item.asset} size="1" iconSize="24px"></AssetImage>
+                      <span style={{ fontWeight: 700, fontSize: 14 }}>{ item.asset.chain } attestation</span>
+                    </Flex>
+                    <IconButton variant="ghost" color="gray" size="1" aria-label={`Cancel ${item.asset.chain} attestation change`} onClick={() => setAttestations((prev) => prev.filter((_, xi) => xi != index))}>
+                      <Icon path={mdiClose} size={0.8}></Icon>
+                    </IconButton>
+                  </Flex>
+                  <Tooltip content="Locking value to activate/increase vault attestation staking">
+                    <TextField.Root variant="surface" size="3" placeholder={'Attestation stake in ' + UiUtil.toAssetSymbol(new AssetId())} type="number" value={item.stake} disabled={item.unlock} onChange={(e) => setAttestations((prev) => prev.map((x, xi) => xi == index ? { ...x, stake: e.target.value } : x))} />
+                  </Tooltip>
+                  <Tooltip content="Minimal fee value to coordinate a vault (absolute value)">
+                    <TextField.Root mt="2" variant="surface" size="3" placeholder="Absolute fee 0.0-∞" type="text" value={item.minFee} onChange={(e) => setAttestations((prev) => prev.map((x, xi) => xi == index ? { ...x, minFee: e.target.value } : x))} />
+                  </Tooltip>
+                  <Flex align="center" justify="end" mt="2">
+                    <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12, fontWeight: 600, color: item.unlock ? 'var(--red-11)' : 'var(--accent-11)', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={item.unlock} onChange={(e) => setAttestations((prev) => prev.map((x, xi) => xi == index ? { ...x, unlock: e.target.checked } : x))} />
+                      Unlock stake
+                    </label>
+                  </Flex>
+                </Box>
+              )
+            }
+            <Box mt="3">
+              <Select.Root size="3" value="" onValueChange={(value) => {
+                if (value == null || value.length == 0)
+                  return;
+                setAttestations((prev) => [...prev, { asset: AssetId.fromHandle(value), stake: '', unlock: false, minFee: '' }]);
+              }}>
+                <Select.Trigger variant="surface" placeholder="Add attestation stake" style={{ width: '100%' }}></Select.Trigger>
+                <Select.Content variant="soft">
+                  <Select.Group>
+                    {
+                      chains.map((item) =>
+                        <Select.Item key={item.chain + '_att_select'} value={item.chain} textValue={item.chain} disabled={attestationReservations.has(item.chain)}>
+                          <Flex align="center" gap="2">
+                            <AssetImage asset={AssetId.fromHandle(item.chain)} size="1" iconSize="24px"></AssetImage>
+                            <Text size="2">{ item.chain } attestation change</Text>
+                          </Flex>
+                        </Select.Item>
+                      )
+                    }
+                  </Select.Group>
+                </Select.Content>
+              </Select.Root>
+            </Box>
+          </Box>
+        <Box mt="3">
+            {
+              bridges.map((item, index) =>
+                <Box mt="3" key={index} className="pay-card setup-card">
+                  <Flex align="center" justify="between" style={{ marginBottom: 8 }}>
+                    <Flex align="center" gap="2">
+                      <AssetImage asset={item.asset} size="1" iconSize="24px"></AssetImage>
+                      <span style={{ fontWeight: 700, fontSize: 14 }}>{ item.asset.chain } vault</span>
+                    </Flex>
+                    <IconButton variant="ghost" color="gray" size="1" aria-label={`Cancel ${item.asset.chain} vault allocation`} onClick={() => setBridges((prev) => prev.filter((_, xi) => xi != index))}>
+                      <Icon path={mdiClose} size={0.8}></Icon>
+                    </IconButton>
+                  </Flex>
+                  <Tooltip content={`Determines how many participants must be present to sign transactions (${Chain.policy.PARTICIPATION_COMMITTEE[0]}-${Chain.policy.PARTICIPATION_COMMITTEE[1]})`}>
+                    <TextField.Root variant="surface" size="3" placeholder={`Security level (${Chain.policy.PARTICIPATION_COMMITTEE[0]}-${Chain.policy.PARTICIPATION_COMMITTEE[1]})`} type="text" value={item.securityLevel} onChange={(e) => setBridges((prev) => prev.map((x, xi) => xi == index ? { ...x, securityLevel: e.target.value } : x))} />
+                  </Tooltip>
+                  <Tooltip content="Fee charged for outgoing txns (absolute value)">
+                    <TextField.Root mt="2" variant="surface" size="3" placeholder="Absolute fee 0.0-∞" type="text" value={item.feeRate} onChange={(e) => setBridges((prev) => prev.map((x, xi) => xi == index ? { ...x, feeRate: e.target.value } : x))} />
+                  </Tooltip>
+                </Box>
+              )
+            }
+            <Flex gap="2" align="center" mt="3">
+              <Box style={{ flex: 1 }}>
+                <Select.Root size="3" value="" onValueChange={(value) => {
+                  if (value == null || value.length == 0)
+                    return;
+                  setBridges((prev) => [...prev, { asset: AssetId.fromHandle(value), securityLevel: '', feeRate: '' }]);
+                }}>
+                  <Select.Trigger variant="surface" placeholder="Add vault allocation" style={{ width: '100%' }}></Select.Trigger>
+                  <Select.Content variant="soft">
+                    <Select.Group>
+                      {
+                        chains.map((item) =>
+                          <Select.Item key={item.chain + '_br_select'} value={item.chain} textValue={item.chain} disabled={bridgeReservations.has(item.chain)}>
+                            <Flex align="center" gap="2">
+                              <AssetImage asset={AssetId.fromHandle(item.chain)} size="1" iconSize="24px"></AssetImage>
+                              <Text size="2">{ item.chain } vault allocation</Text>
+                            </Flex>
+                          </Select.Item>
+                        )
+                      }
+                    </Select.Group>
+                  </Select.Content>
+                </Select.Root>
+              </Box>
+              <IconButton variant="surface" color="gray" size="3" aria-label="Migrate vault participant" onClick={() => setMigrations((prev) => [...prev, { broadcastHash: '', participant: '' }])}><Icon path={mdiFormatRotate90} size={1}></Icon></IconButton>
+            </Flex>
+          </Box>
+        {
+          migrations.length > 0 &&
+          <Box mt="3">
+            {
+              migrations.map((item, index) =>
+                <Box mt="3" key={index} className="pay-card setup-card">
+                  <Tooltip content='Transaction hash of "Send transaction" transaction that has cross-chain relay fault and was initiated by this validator'>
+                    <TextField.Root variant="surface" size="3" placeholder="Failed transaction hash" type="text" value={item.broadcastHash} onChange={(e) => setMigrations((prev) => prev.map((x, xi) => xi == index ? { ...x, broadcastHash: e.target.value } : x))} />
+                  </Tooltip>
+                  <Flex gap="2" align="center" mt="2">
+                    <Box width="100%">
+                      <Tooltip content="Account address of participant that must be replaced (migrated) by new randomly chosen participant">
+                        <TextField.Root variant="surface" size="3" className="mono" placeholder="Participant to replace" type="text" value={item.participant} onChange={(e) => setMigrations((prev) => prev.map((x, xi) => xi == index ? { ...x, participant: e.target.value } : x))} />
+                      </Tooltip>
+                    </Box>
+                    <button className="pct" onClick={() => setMigrations((prev) => prev.filter((_, xi) => xi != index))}>Cancel</button>
+                  </Flex>
+                </Box>
+              )
+            }
+          </Box>
+        }
+      </Box>
+    </Box>
+  );
+}
 
 export default function ApprovePage() {
   const ownerAddress = AppData.getWalletAddress() || '';
@@ -179,6 +800,10 @@ export default function ApprovePage() {
   const [program, setProgram] = useState<ApproveTransaction | null>(null);
   const [powProgress, setPowProgress] = useState<number | null>(null);
   const [sent, setSent] = useState<{ transaction: any, receipt: any, state: SummaryState } | null>();
+  const [composed, setComposed] = useState<string | null>(null);
+  const [blockchains, setBlockchains] = useState<any[]>([]);
+  const [composeError, setComposeError] = useState<string | null>(null);
+  const [composeReady, setComposeReady] = useState(false);
   const navigate = useNavigate();
   const params = useMemo(() => {
     const packed = query.get('t') ?? query.get('transaction');
@@ -198,6 +823,7 @@ export default function ApprovePage() {
     const icons = query.getAll('i').length > 0 ? query.getAll('i') : query.getAll('icon');
     return {
       transaction,
+      compose: query.get('compose'),
       back: query.get('b') ?? query.get('back'),
       op: query.get('o') ?? query.get('op'),
       notes: notes.map((text, index) => {
@@ -302,7 +928,17 @@ export default function ApprovePage() {
       return null;
     }
   }, [programError, paidGas, gasPrice, gasLimit, gasAsset, maxFeeValue, sendingValue, assets, asset]);
-  const urlTransaction = params.transaction != null && params.transaction.length > 0;
+  const activeTransaction = params.transaction ?? composed;
+  const inCompose = params.compose != null;
+  const inComposePre = inCompose && composed == null;
+  const urlTransaction = activeTransaction != null && activeTransaction.length > 0;
+  const onComposeState = useCallback((state: { error: string | null, ready: boolean }) => {
+    setComposeError(state.error);
+    setComposeReady(state.ready);
+  }, []);
+  const onComposedTransaction = useCallback((transaction: string | null) => {
+    setComposed(transaction);
+  }, []);
   const quietProgram = (program instanceof ApproveTransaction) && !urlTransaction && !program.hexMessage;
   const gasReviewHint = transactionError == '"Review action" to set gas price/limit';
   const buildTransaction = useCallback(async (options?: { prebuilt?: TransactionOutput, gasPrice?: BigNumber, gasLimit?: BigNumber, nonce?: BigNumber, nonceFresh?: boolean }): Promise<TransactionOutput | null> => {
@@ -554,10 +1190,10 @@ export default function ApprovePage() {
     let parsed: { result: ApproveTransaction, asset: AssetId | null } | null = null;
     if (urlTransaction) {
       try {
-        parsed = await parseTransactionData(params.transaction!);
+        parsed = await parseTransactionData(activeTransaction!);
       } catch (exception: any) {
         const failed = new ApproveTransaction();
-        failed.hexMessage = params.transaction!;
+        failed.hexMessage = activeTransaction!;
         parsed = { result: failed, asset: null };
         AlertBox.open(AlertType.Error, exception.message);
       }
@@ -574,11 +1210,22 @@ export default function ApprovePage() {
     }
 
     let assetIndex = assetData.findIndex((item) => item.asset.chain == initial.asset.chain);
-    const txAsset = parsed != null ? parsed.asset : null;
+    let txAsset = parsed != null ? parsed.asset : null;
+    if (txAsset == null && params.compose == 'send') {
+      const seed = query.get('asset');
+      if (seed != null && seed.length > 0) {
+        try {
+          txAsset = new AssetId(seed);
+        } catch {
+          txAsset = null;
+        }
+      }
+    }
     if (txAsset != null) {
-      assetIndex = assetData.findIndex((item) => item.asset.id == txAsset.id);
+      const target = txAsset;
+      assetIndex = assetData.findIndex((item) => item.asset.id == target.id);
       if (assetIndex == -1) {
-        assetData = [{ asset: txAsset, balance: new BigNumber(0), reserve: new BigNumber(0), supply: new BigNumber(0) }, ...assetData];
+        assetData = [{ asset: target, balance: new BigNumber(0), reserve: new BigNumber(0), supply: new BigNumber(0) }, ...assetData];
         assetIndex = 0;
       }
     }
@@ -586,6 +1233,39 @@ export default function ApprovePage() {
     setAssets(assetData.map(x => ({ ...x, contractAddress: Whitelist.contractAddressOf(x.asset) })));
     setAsset(assetIndex);
     setProgram(parsed != null ? parsed.result : new ApproveTransaction());
+  }, [query]);
+  useEffectAsync(async () => {
+    if (!inCompose || params.transaction != null)
+      return;
+    
+    if (composed == null) {
+      setProgram(new ApproveTransaction());
+      return;
+    }
+
+    setSimulation(null);
+    setSimulationError('');
+    setGasPrice('');
+    setGasLimit('');
+    setTransactionData(null);
+
+    try {
+      const parsed = await parseTransactionData(composed);
+      setProgram(parsed.result);
+    } catch {
+      const failed = new ApproveTransaction();
+      failed.hexMessage = composed;
+      setProgram(failed);
+    }
+  }, [composed]);
+  useEffect(() => {
+    if (params.compose != null && params.transaction == null) {
+      setComposed(null);
+      setComposeError(null);
+      setComposeReady(false);
+    }
+    if (params.compose == 'setup' && blockchains.length == 0)
+      RPC.getBlockchains().then((x) => setBlockchains(x || [])).catch(() => setBlockchains([]));
   }, [query]);
   useEffect(() => {
     powChallengeCache = null;
@@ -612,7 +1292,7 @@ export default function ApprovePage() {
           <TransactionView variant="row" ownerAddress={ownerAddress} transaction={sent.transaction} receipt={sent.receipt || undefined} state={sent.state || undefined} preview="Transaction accepted"></TransactionView>
           {
             Array.isArray(sent.transaction.transactions) && sent.transaction.transactions.map((subtransaction: any, index: number) =>
-              <Box mt="4" key={subtransaction.action.hash + index.toString()}>
+              <Box style={{ marginTop: 8 }} key={subtransaction.action.hash + index.toString()}>
                 <TransactionView variant="row" ownerAddress={ownerAddress} transaction={subtransaction.action} preview={'Internal transaction #' + (index + 1).toString()}></TransactionView>
               </Box>
             )
@@ -682,13 +1362,21 @@ export default function ApprovePage() {
           </Box>
         }
         {
-          asset != -1 && (program instanceof ApproveTransaction) && urlTransaction ?
+          inCompose &&
+          (
+            params.compose == 'setup' ?
+            <SetupForm blockchains={blockchains} onCompose={onComposedTransaction} onStateChange={onComposeState} /> :
+            <PayForm assets={assets} asset={asset} initialAddress={query.get('address') != null && query.get('address')!.length > 0 ? query.get('address')! : undefined} onCompose={onComposedTransaction} onStateChange={onComposeState} />
+          )
+        }
+        {
+          asset != -1 && params.compose == null && (program instanceof ApproveTransaction) && urlTransaction ?
           <Box mt="3">
             <Tooltip content="Original approval transaction data (hex or binary)">
               <TextField.Root size="3" placeholder="Raw transaction data" type="text" value={'Data: ' + UiUtil.toAddress(program.hexMessage, 12)} readOnly={true} />
             </Tooltip>
           </Box> :
-          asset != -1 && (program instanceof ApproveTransaction) &&
+          asset != -1 && params.compose == null && (program instanceof ApproveTransaction) &&
           <Flex justify="between" mt="3" gap="1">
             <Box width="100%">
               <form action="" onSubmit={(e) => {
@@ -784,11 +1472,11 @@ export default function ApprovePage() {
       </Box>
       {
         previewTransaction != null &&
-        <Box mt="4">
+        <Box style={{ marginTop: 8 }}>
           <TransactionView variant="row" ownerAddress={ownerAddress} transaction={previewTransaction} receipt={simulation?.receipt || undefined} state={simulation?.state || undefined} preview={true}></TransactionView>
           {
             Array.isArray(previewTransaction.transactions) && previewTransaction.transactions.map((subtransaction: any, index: number) =>
-              <Box mt="4" key={subtransaction.action.hash + index.toString()}>
+              <Box style={{ marginTop: 8 }} key={subtransaction.action.hash + index.toString()}>
                 <TransactionView variant="row" ownerAddress={ownerAddress} transaction={subtransaction.action} preview={'Internal transaction #' + (index + 1).toString()}></TransactionView>
               </Box>
             )
@@ -806,31 +1494,48 @@ export default function ApprovePage() {
         </Box>
       }
       {
+        inComposePre ?
+          composeError != null ?
+          <div className="callout err" style={{ marginTop: 8 }}>
+            <Icon path={mdiAlertCircleOutline} size={1} />
+            <span>{ composeError }</span>
+          </div> : null
+          :
         !quietProgram && (programError || simulationError || (transactionError && !gasReviewHint)) ?
         <div className="callout err" style={{ marginTop: 8 }}>
           <Icon path={mdiAlertCircleOutline} size={1} />
           <span>{ programError || simulationError || transactionError }</span>
         </div> : null
       }
-      <Flex direction="column" gap="2" mt="6">
-        <Button className="btn-brand btn-block" size="4" disabled={!!programError} loading={loadingGasPriceAndPrice || loadingTransaction} onClick={() => transactionError ? calculateTransactionGas(0.60) : submitTransaction()}>
-          { transactionError ? (simulationError ? 'Retry action' : 'Review action') : 'Submit action' }
-        </Button>
-        {
-          !transactionError &&
-          <Button variant="ghost" color="gray" style={{ alignSelf: 'center' }} onClick={() => {
-            setSimulation(null);
-            setSimulationError('');
-            setGasPrice('');
-            setGasLimit('');
-          }}>Back to review</Button>
-        }
-      </Flex>
-      <p className="tiny" style={{ textAlign: 'center', marginTop: 12, color: gasReviewHint ? 'var(--warn)' : 'var(--text-3)' }}>{ gasReviewHint ? '"Review action" to set gas price/limit' : 'Signed locally · broadcast to the P2P network' }</p>
+      {
+        inComposePre ?
+        <>
+          <Flex direction="column" gap="2" mt="6">
+            <Button className="btn-brand btn-block" size="4" disabled={composeError != null || !composeReady || asset == -1}>Review action</Button>
+          </Flex>
+          <p className="tiny" style={{ textAlign: 'center', marginTop: 12, color: 'var(--text-3)' }}>Next: review fees and submit</p>
+        </> :
+        <>
+          <Flex direction="column" gap="2" mt="6">
+            <Button className="btn-brand btn-block" size="4" disabled={!!programError} loading={loadingGasPriceAndPrice || loadingTransaction} onClick={() => transactionError ? calculateTransactionGas(0.60) : submitTransaction()}>
+              { transactionError ? (simulationError ? 'Retry action' : 'Review action') : 'Submit action' }
+            </Button>
+            {
+              !transactionError &&
+              <Button variant="ghost" color="gray" style={{ alignSelf: 'center' }} onClick={() => {
+                setSimulation(null);
+                setSimulationError('');
+                setGasPrice('');
+                setGasLimit('');
+              }}>Back to review</Button>
+            }
+          </Flex>
+          <p className="tiny" style={{ textAlign: 'center', marginTop: 12, color: gasReviewHint ? 'var(--warn)' : 'var(--text-3)' }}>{ gasReviewHint ? '"Review action" to set gas price/limit' : 'Signed locally · broadcast to the P2P network' }</p>
+        </>
+      }
     </Box>
   )
 }
-
 export const ssr: SsrPage = {
   meta() {
     return useSsrPageMeta({ title: 'Confirm Transaction', description: 'Transaction approval screen of the Tangent wallet.', robots: 'noindex,nofollow', canonical: null });

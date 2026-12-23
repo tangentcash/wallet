@@ -105,7 +105,7 @@ export function toFlow(state: SummaryState | null | undefined, receipt: ReceiptR
     let total = new BigNumber(0);
     transaction.to.forEach((item) => { total = total.plus(item.value || new BigNumber(0)); });
     if (total.gt(0))
-      deltas.push({ asset: new AssetId(transaction.asset.id), value: total.multipliedBy(incoming ? 1 : -1) });
+      deltas.push({ asset: new AssetId(transaction.asset.id || undefined), value: total.multipliedBy(incoming ? 1 : -1) });
   }
   if (!deltas.length)
     return { deltas, direction: 'neutral' };

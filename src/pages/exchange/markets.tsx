@@ -92,7 +92,7 @@ let toSlippageUiValue = (value: string | null): string | null => {
 };
 let fromSlippageUiValue = (value: string | null | undefined): string | null => {
   const fraction = TextUtil.toNumericValueOrPercent(value || '').relative;
-  return fraction != null && fraction.isFinite() && fraction.gte(0) && fraction.lte(1) ? fraction.toFixed() : null;
+  return fraction != null && fraction.isFinite() && fraction.gte(0) && fraction.lte(1) && !fraction.eq(0.01) ? fraction.toFixed() : null;
 };
 let toAmountQueryValue = (value: string | null | undefined): string | null => {
   if (value == null || value.length == 0 || value.indexOf('%') != -1)
@@ -167,7 +167,7 @@ function persistMockPairs(entries: MockPairEntry[]): void {
     }
   })));
 }
-function RepayableBalanceView(props: { item: Balance & { type: 'std' | 'wrapped' | 'unwrapped', equity: { current: BigNumber | null, previous: BigNumber | null } } }) {
+function RepayableBalanceView(props: { item: Balance & { type: 'std' | 'wrapped' | 'unwrapped', equity: { current: BigNumber | null, previous: BigNumber | null } }, onPay?: (asset: AssetId) => void }) {
   const item = props.item;
   const wrapping = item.type == 'unwrapped';
   const baseEquity = item.equity.current || item.equity.previous || new BigNumber(0);
@@ -234,8 +234,8 @@ function RepayableBalanceView(props: { item: Balance & { type: 'std' | 'wrapped'
           </div>
         </div>
       </button>
-      <BalanceDetailsDialog item={item} open={details} onOpenChange={setDetails} extra={
-        <Button variant="surface" className="btn-block" size="3" onClick={() => { setDetails(false); setOpen(true); }}>{ wrapping ? 'Wrap' : 'Unwrap' }</Button>
+      <BalanceDetailsDialog item={item} open={details} onOpenChange={setDetails} onPay={props.onPay} extra={
+        <button className="settled-toggle" onClick={() => { setDetails(false); setOpen(true); }}>{ wrapping ? 'Wrap' : 'Unwrap' }</button>
       }></BalanceDetailsDialog>
       <Dialog.Root open={open} onOpenChange={(value) => { setOpen(value); if (!value) { setAmount(''); } }}>
         <Dialog.Content className="sheet-content" maxWidth="560px">
@@ -291,7 +291,8 @@ function BalanceDetailsDialog(props: {
   item: Balance & { equity: { current: BigNumber | null, previous: BigNumber | null } },
   open: boolean,
   onOpenChange: (open: boolean) => any,
-  extra?: ReactNode
+  extra?: ReactNode,
+  onPay?: (asset: AssetId) => void
 }) {
   const item = props.item;
   const navigate = useNavigate();
@@ -316,25 +317,20 @@ function BalanceDetailsDialog(props: {
           <div className="dl-row"><span className="dl-k">Total balance</span><span className="dl-v num">{ toFancyMoney(null, total) }</span></div>
           <div className="dl-row"><span className="dl-k">Locked in orders and positions</span><span className="dl-v num">{ toFancyMoney(null, item.unavailable) }</span></div>
           <div className="dl-row"><span className="dl-k">Available to spend</span><span className="dl-v num">{ toFancyMoney(null, item.available) }</span></div>
+          {
+            props.extra != null &&
+            <div className="dl-row"><span className="dl-k">Unified liquidity</span><span className="dl-v">{ props.extra }</span></div>
+          }
         </div>
-        {
-          (item.asset.chain != new AssetId().chain || props.extra != null) &&
-          <Flex direction="column" gap="2" mt="5">
-            {
-              item.asset.chain != new AssetId().chain &&
-              <>
-                <Button className="btn-brand btn-block" size="3" onClick={() => { props.onOpenChange(false); navigate('/vault?direction=receive&asset=' + encodeURIComponent(item.asset.id)); }}>Top-up</Button>
-                <Button variant="surface" className="btn-block" size="3" onClick={() => { props.onOpenChange(false); navigate('/vault?direction=send&asset=' + encodeURIComponent(item.asset.id)); }}>Send</Button>
-              </>
-            }
-            { props.extra }
-          </Flex>
-        }
+        <Flex gap="2" mt="5">
+          <Button className="btn-brand" size="3" style={{ flex: 1 }} onClick={() => { props.onOpenChange(false); navigate('/receive?asset=' + encodeURIComponent(item.asset.id)); }}>Receive</Button>
+          <Button variant="surface" size="3" style={{ flex: 1 }} onClick={() => { props.onOpenChange(false); props.onPay?.(item.asset); }}>Send</Button>
+        </Flex>
       </Dialog.Content>
     </Dialog.Root>
   );
 }
-function StandardBalanceView(props: { item: Balance & { equity: { current: BigNumber | null, previous: BigNumber | null } } }) {
+function StandardBalanceView(props: { item: Balance & { equity: { current: BigNumber | null, previous: BigNumber | null } }, onPay?: (asset: AssetId) => void }) {
   const item = props.item;
   const [details, setDetails] = useState(false);
   const baseEquity = item.equity.current || item.equity.previous || new BigNumber(0);
@@ -356,7 +352,7 @@ function StandardBalanceView(props: { item: Balance & { equity: { current: BigNu
           </div>
         </div>
       </button>
-      <BalanceDetailsDialog item={item} open={details} onOpenChange={setDetails}></BalanceDetailsDialog>
+      <BalanceDetailsDialog item={item} open={details} onOpenChange={setDetails} onPay={props.onPay}></BalanceDetailsDialog>
     </>
   )
 }
@@ -496,7 +492,8 @@ function WalletAssets(props: {
   assets: CachedBalance[],
   verifiedOnly: boolean,
   todayProfits: boolean,
-  readOnly: boolean
+  readOnly: boolean,
+  onPay?: (asset: AssetId) => void
 }) {
   const navigate = useNavigate();
   const priceTick = useDebouncedEventTick('update:trade');
@@ -509,14 +506,14 @@ function WalletAssets(props: {
     <Box mb="6">
       <div className="card-head" style={{ margin: `4px 2px 10px` }}>
         <div className="card-title">All assets</div>
-        <Tooltip content="Top up your balance from another network">
-          <button className="settled-toggle" onClick={() => navigate('/vault')}>Top-up &amp; send</button>
+        <Tooltip content="Receive from another network">
+          <button className="settled-toggle" onClick={() => navigate('/receive')}>Receive</button>
         </Tooltip>
       </div>
       {
         equityAssets.map((item) =>
           <div className="asset-card fx-in" key={item.asset.id}>
-            { item.type == 'std' ? <StandardBalanceView item={item}></StandardBalanceView> : <RepayableBalanceView item={item}></RepayableBalanceView> }
+            { item.type == 'std' ? <StandardBalanceView item={item} onPay={props.onPay}></StandardBalanceView> : <RepayableBalanceView item={item} onPay={props.onPay}></RepayableBalanceView> }
           </div>
         )
       }
@@ -1721,7 +1718,7 @@ export default function PortfolioPage() {
         {
           viewer == 'wallet' && (baseAddress == null || (listsBooted && balancesSettled)) &&
           <Box>
-            { historic == null && assets.length > 0 && <WalletAssets assets={assets} verifiedOnly={verifiedOnly} todayProfits={todayProfits} readOnly={readOnly}></WalletAssets> }
+            { historic == null && assets.length > 0 && <WalletAssets assets={assets} verifiedOnly={verifiedOnly} todayProfits={todayProfits} readOnly={readOnly} onPay={(asset) => navigate('/approve?compose=send&asset=' + encodeURIComponent(asset.id.toString()) + '&back=' + encodeURIComponent(accountParam != null ? '/?account=' + encodeURIComponent(accountParam) + '&view=wallet' : '/?view=wallet'))}></WalletAssets> }
             {
               historic == null && delegatedPools.length > 0 &&
               <Box mb="6">
@@ -1729,8 +1726,8 @@ export default function PortfolioPage() {
                   <div className="card-title">Delegated liquidity</div>
                   {
                     assets.length == 0 &&
-                    <Tooltip content="Top up your balance from another network">
-                      <button className="settled-toggle" onClick={() => navigate('/vault')}>Top-up &amp; send</button>
+                    <Tooltip content="Receive from another network">
+                      <button className="settled-toggle" onClick={() => navigate('/receive')}>Receive</button>
                     </Tooltip>
                   }
                 </div>
@@ -1753,8 +1750,8 @@ export default function PortfolioPage() {
                   <div className="card-title">Liquidity pools</div>
                   {
                     assets.length == 0 && delegatedPools.length == 0 &&
-                    <Tooltip content="Top up your balance from another network">
-                      <button className="settled-toggle" onClick={() => navigate('/vault')}>Top-up &amp; send</button>
+                    <Tooltip content="Receive from another network">
+                      <button className="settled-toggle" onClick={() => navigate('/receive')}>Receive</button>
                     </Tooltip>
                   }
                 </div>
@@ -1777,8 +1774,8 @@ export default function PortfolioPage() {
                   <div className="card-title">Open orders</div>
                   {
                     assets.length == 0 && delegatedPools.length == 0 && pools.length == 0 &&
-                    <Tooltip content="Top up your balance from another network">
-                      <button className="settled-toggle" onClick={() => navigate('/vault')}>Top-up &amp; send</button>
+                    <Tooltip content="Receive from another network">
+                      <button className="settled-toggle" onClick={() => navigate('/receive')}>Receive</button>
                     </Tooltip>
                   }
                 </div>
@@ -1799,8 +1796,8 @@ export default function PortfolioPage() {
               <>
                 <div className="card-head" style={{ margin: '4px 2px 10px' }}>
                   <div className="card-title">All assets</div>
-                  <Tooltip content="Top up your balance from another network">
-                    <button className="settled-toggle" onClick={() => navigate('/vault')}>Top-up &amp; send</button>
+                  <Tooltip content="Receive from another network">
+                    <button className="settled-toggle" onClick={() => navigate('/receive')}>Receive</button>
                   </Tooltip>
                 </div>
                 <div className="card fx-in">

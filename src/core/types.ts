@@ -39,7 +39,7 @@ export type TxRecord = {
   signature?: string;
   type: string | number | null;
   from?: string;
-  asset: { chain: string, id?: string };
+  asset: { id?: string | null, chain: string, token?: string | null, checksum?: string | null };
   nonce: number | string;
   gas_price?: BigNumber | null;
   gas_limit: BigNumber;
@@ -94,6 +94,7 @@ export type PreattestationRecord = {
   block_id?: number | string;
   memo?: string | null;
   success: boolean;
+  asset?: { id: string },
   inputs: PreattestationEntry[];
   outputs: PreattestationEntry[];
   signers?: string[];

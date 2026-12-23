@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Box, Button, IconButton } from "@radix-ui/themes";
 import { EventResolver, RPC, type SummaryState } from "tangentsdk/rpc";
 import { UiUtil } from "tangentsdk/ui";
-import { ByteUtil, Chain, Hashing } from "tangentsdk/algorithm";
+import { AssetId, ByteUtil, Chain, Hashing } from "tangentsdk/algorithm";
 import { AppData, usePageTitle, useSsrPageMeta, type SsrPage } from "../core/app";
 import { tipNumber } from "../core/utils";
 import { mdiAlertCircleOutline, mdiArrowLeftBoldCircleOutline } from "@mdi/js";
@@ -60,13 +60,19 @@ export default function TransactionPage() {
             if (record == null)
               throw false;
 
+            const asset = new AssetId(record.asset?.id || undefined);
             results = [{
               transaction: {
                 hash: null,
                 type: 'attestate',
                 nonce: 0,
+                asset: {
+                  id: asset.id,
+                  chain: asset.chain || Chain.policy.TOKEN_NAME,
+                  token: asset.token,
+                  checksum: asset.checksum
+                },
                 gas_limit: new BigNumber(0),
-                asset: { chain: Chain.policy.TOKEN_NAME },
                 commitments: record.signers != null && record.signers.length > 0 ? { [record.transaction_id]: record.signers } : {},
                 proof: record
               }

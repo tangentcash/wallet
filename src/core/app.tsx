@@ -112,7 +112,7 @@ export type ExtendedField = {
 export const ASSET_INFORMATION: Record<string, ExtendedField> = {
   "ADA": {
     transactionTime: 22,
-    tokenStandard: 'FT',
+    tokenStandard: 'Native',
     blocking: false
   },
   "arbETH": {
@@ -933,7 +933,7 @@ export const ROUTE_DEFS: { id: string, path: string, wide?: boolean }[] = [
   { id: 'program', path: '/program/:id' },
   { id: 'account', path: '/account/:id?' },
   { id: 'token', path: '/token/:handle' },
-  { id: 'vault', path: '/vault' },
+  { id: 'receive', path: '/receive' },
   { id: 'terms-of-use', path: '/terms-of-use' },
   { id: 'privacy-policy', path: '/privacy-policy' },
   { id: 'orderbook', path: '/market/:primary/:secondary', wide: true },
@@ -950,7 +950,7 @@ const PAGE_LOADERS = {
   error: () => import("./../pages/error"),
   settings: () => import("./../pages/settings"),
   account: () => import("./../pages/account"),
-  vault: () => import("./../pages/vault"),
+  receive: () => import("./../pages/receive"),
   block: () => import("./../pages/block"),
   transaction: () => import("./../pages/transaction"),
   token: () => import("./../pages/token"),

@@ -2964,6 +2964,34 @@ button.rt-Trigger.srow, button.rt-ResetAlertDialogTrigger.srow {
   filter: brightness(1.1);
 }
 
+.icon-action {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font: 600 13px var(--sans);
+  color: var(--text);
+}
+
+.icon-action-ava {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--card-2);
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  transition: background 0.15s ease;
+}
+
+.icon-action:hover .icon-action-ava {
+  background: var(--elev);
+}
+
 .history-select.rt-SelectTrigger {
   background-color: transparent;
   color: var(--info);

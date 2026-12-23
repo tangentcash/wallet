@@ -28,13 +28,13 @@ export function AssetName(props: { asset?: AssetId, text?: string, size?: string
           fake &&
           <Text as="div" size={size} weight={weight}>
             { (!props.tokenOnly && props.asset.token ? props.asset.chain + ' ' : '') + UiUtil.toAssetSymbol(props.asset) }
-            { props.asset.checksum ? ` (${ props.asset.checksum.substring(0, 4) })` : '' }{ props.text ? ' ' + props.text : '' }
+            { props.asset.checksum ? ` (${ props.asset.checksum.substring(0, 4) })` : '' }{ props.text ?? '' }
           </Text>
         }
         {
           !fake &&
           <Text as="div" size={size} weight={weight}>
-            { props.symbol ? UiUtil.toAssetSymbol(props.asset) + (!props.tokenOnly && props.asset.token ? ` (${ props.asset.chain })` : '') : Assetlist.toName(props.asset, false, props.tokenOnly) }{ props.text ? ' ' + props.text : '' }
+            { props.symbol ? UiUtil.toAssetSymbol(props.asset) + (!props.tokenOnly && props.asset.token ? ` (${ props.asset.chain })` : '') : Assetlist.toName(props.asset, false, props.tokenOnly) }{ props.text ?? '' }
             { contractAddress && (props.badge !== false) && <Icon path={mdiCheckDecagram} color="var(--sky-9)" size={props.badgeSize || 0.7} style={{ transform: `translateY(${props.badgeOffset || 2}px)`, paddingLeft: '2px' }}></Icon> }
           </Text>
         }

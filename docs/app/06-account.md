@@ -55,7 +55,7 @@ The Data tab reports the account's on-chain roles:
 - **Vault participation** — committee membership: `ACTIVE`/`OFFLINE`, the activation block and the participation stake.
 - **Vault attestation** — one card per attested blockchain with its status, block and stake.
 
-An account without contracts, production or vault records shows a clean *No on-chain data* state. The **Modify account data** button opens the account setup composer (production, participation, attestations, vault allocation, migrations — see the [Payment Page](09-payments.md)).
+An account without contracts, production or vault records shows a clean *No on-chain data* state. The **Staking** action on the balance tab opens the network participation composer (production, participation, attestations, vault allocation, migrations — see the [Payment Page](09-payments.md)).
 
 ![Data tab](./../assets/06-account/7.png)
 

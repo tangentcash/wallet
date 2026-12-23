@@ -1,9 +1,9 @@
-import { Box, Button, Flex, SegmentedControl, Select, Tooltip } from "@radix-ui/themes";
+import { Box, Button, Dialog, Flex, SegmentedControl, Select, Text, TextField, Tooltip } from "@radix-ui/themes";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertBox, AlertType } from "../components/alert";
 import { AppData, ASSET_INFORMATION, ExtendedField, usePageTitle, useSsrPageMeta, type SsrPage } from "../core/app";
-import { tipNumber, parseAssetRef } from "../core/utils";
+import { tipNumber, parseAssetRef, toApprovePath } from "../core/utils";
 import { AssetId, Chain, Signing } from "tangentsdk/algorithm";
 import { Assetlist } from "tangentsdk/assetlist";
 import { EventResolver, RPC, SummaryState } from "tangentsdk/rpc";
@@ -15,7 +15,6 @@ import { TransactionView } from "../components/transaction";
 import { AssetImage } from "../components/asset-image";
 import { AssetName } from "../components/asset-name";
 import Icon from "../components/icon";
-import { RouteSenderDialog, WithdrawDialog } from "../components/builder";
 import { NativeBuilder } from "../core/program";
 import { ViewLinks } from "../components/view-links";
 import InfiniteScroll from "react-infinite-scroll-component";
@@ -78,7 +77,6 @@ export default function ExplorerPage() {
   const [loading, setLoading] = useState(false);
   const [subject, setSubject] = useState('');
   const [asset, setAsset] = useState<AssetId | null>(() => parseAssetRef(search.get('asset')));
-  const [withdrawTarget, setWithdrawTarget] = useState<{ asset: AssetId, vault: string, fee: BigNumber | null } | null>(null);
   const [claimTarget, setClaimTarget] = useState<string | null>(null);
   const [blockchains, setBlockchains] = useState<any[]>((AppData.ssr?.blockchains as any[] | undefined) ?? []);
   const [tab, setTab] = useState<'blocks' | 'transactions' | 'vaults'>(() => {
@@ -302,7 +300,6 @@ export default function ExplorerPage() {
 
   return (
     <Box>
-      <WithdrawDialog open={withdrawTarget != null} onOpenChange={(open) => { if (!open) setWithdrawTarget(null); }} asset={withdrawTarget?.asset ?? null} vault={withdrawTarget?.vault ?? ''} fee={withdrawTarget?.fee ?? null} balance={null} back={search.toString().length > 0 ? '/explorer?' + search.toString() : '/explorer'} />
       <RouteSenderDialog open={claimTarget != null} onOpenChange={(open) => { if (!open) setClaimTarget(null); }} asset={asset} bridgeHash={claimTarget || ''} back={search.toString().length > 0 ? '/explorer?' + search.toString() : '/explorer'} />
       <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '16px 18px' }}>
         <div style={{ width: 44, height: 44, flex: 'none', borderRadius: 14, background: 'var(--lime-dim)', display: 'grid', placeItems: 'center' }}>
@@ -480,9 +477,9 @@ export default function ExplorerPage() {
                         </span>
                       </div>
                     </div>
-                    <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div style={{ marginTop: 16, display: 'flex', gap: 10 }}>
                       <Tooltip content="Claim an address and/or sender address">
-                        <Button className="btn-brand btn-block" onClick={() => {
+                        <Button className="btn-brand btn-block" style={{ width: '50%' }} onClick={() => {
                           if (blockchains.find((x) => x.id == asset.id)?.routing_policy == 'account') {
                             setClaimTarget(item.instance.bridge_hash);
                             return;
@@ -494,14 +491,14 @@ export default function ExplorerPage() {
                           } catch (exception) {
                             AlertBox.open(AlertType.Error, (exception as Error).message);
                           }
-                        }}>↙ Mint tokens</Button>
+                        }}>Receive</Button>
                       </Tooltip>
                       <Tooltip content={(item.sendable ? 'Vault has enough ' : 'Vault doesn\'t have enough ') + UiUtil.toAssetSymbol(asset) + ' to send a transaction'}>
-                        <Button className="btn-ghost btn-block" disabled={!item.sendable} onClick={() => {
+                        <Button className="btn-ghost btn-block" style={{ width: '50%' }} disabled={!item.sendable} onClick={() => {
                           if (item.sendable) {
-                            setWithdrawTarget({ asset: new AssetId(asset.id), vault: item.instance.bridge_hash, fee: item.instance.fee_rate != null ? new BigNumber(item.instance.fee_rate.toString()) : null });
+                            navigate('/approve?compose=send&asset=' + encodeURIComponent(asset.id.toString()) + '&back=' + encodeURIComponent(search.toString().length > 0 ? '/explorer?' + search.toString() : '/explorer'));
                           }
-                        }}>↗ Redeem tokens</Button>
+                        }}>Send</Button>
                       </Tooltip>
                     </div>
                     {
@@ -598,3 +595,56 @@ export const ssr: SsrPage = {
     });
   }
 };
+
+function RouteSenderDialog(props: { open: boolean, onOpenChange: (open: boolean) => void, asset: AssetId | null, bridgeHash: string, back?: string }) {
+  const navigate = useNavigate();
+  const [address, setAddress] = useState('');
+  useEffect(() => {
+    if (!props.open)
+      setAddress('');
+  }, [props.open]);
+  const error = useMemo((): string | null => {
+    if (props.asset == null)
+      return 'Select a network';
+
+    const value = address.trim();
+    if (value.length == 0 || Signing.decodeAddress(value) != null)
+      return `Type in the ${UiUtil.toAssetSymbol(props.asset)} address you send from`;
+
+    return null;
+  }, [props.asset, address]);
+  const submit = useCallback(() => {
+    if (error != null || props.asset == null)
+      return;
+
+    try {
+      const transaction = NativeBuilder.route(new AssetId(props.asset.id), props.bridgeHash, address);
+      props.onOpenChange(false);
+      navigate(toApprovePath(transaction, props.back));
+    } catch (exception) {
+      AlertBox.open(AlertType.Error, (exception as Error).message);
+    }
+  }, [error, props, address, navigate]);
+  return (
+    <Dialog.Root open={props.open} onOpenChange={props.onOpenChange}>
+      <Dialog.Content className="sheet-content" maxWidth="480px">
+        <Dialog.Title style={{ fontWeight: 750, fontSize: 16, color: 'var(--text)', margin: 0 }}>Add sender address</Dialog.Title>
+        <p className="small" style={{ color: 'var(--text-2)', lineHeight: 1.55, marginTop: 12 }}>Register the <Text weight="bold" style={{ color: 'var(--text)' }}>{ props.asset != null ? UiUtil.toAssetSymbol(props.asset) : '' }</Text> address you will send from. Deposits from anyone else are ignored.</p>
+        <div className="field" style={{ marginTop: 16 }}>
+          <span className="field-label">{ props.asset?.chain || '' } sender address</span>
+          <TextField.Root className="mono" size="3" placeholder={`${props.asset?.chain || ''} sender address`} type="text" value={address} onChange={(e) => setAddress(e.target.value)} />
+        </div>
+        {
+          error != null && address.trim().length > 0 &&
+          <div className="callout err" style={{ marginTop: 10 }}>
+            <span>{ error }</span>
+          </div>
+        }
+        <Flex direction="column" gap="2" mt="5">
+          <Button className="btn-brand btn-block" size="4" disabled={error != null} onClick={submit}>Approve action</Button>
+        </Flex>
+        <p className="tiny" style={{ textAlign: 'center', marginTop: 12, color: 'var(--text-3)' }}>Next: review and submit · free of charge</p>
+      </Dialog.Content>
+    </Dialog.Root>
+  );
+}

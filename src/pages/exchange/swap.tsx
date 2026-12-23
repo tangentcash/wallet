@@ -574,7 +574,7 @@ export function BookingUI(props: { onRouter: () => any }) {
       put('out', assetHandleParam(receiveAsset));
       const amount = new BigNumber(amountIn || '0');
       put('amount', amount.isFinite() && amount.gt(0) ? amount.toFixed() : null);
-      put('slippage', slippageOk && new BigNumber(slippage || '0').gt(0) ? new BigNumber(slippage).dividedBy(100).toFixed() : null);
+      put('slippage', slippageOk && new BigNumber(slippage || '0').gt(0) && !new BigNumber(slippage || '0').eq(1) ? new BigNumber(slippage).dividedBy(100).toFixed() : null);
       put('address', routing.trim().length > 0 ? routing.trim() : null);
       return next;
     }, { replace: true });

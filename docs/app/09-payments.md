@@ -20,7 +20,7 @@ The `+` button appends another recipient block; `-` removes it. Every recipient 
 
 ### Account Setup
 
-The account setup composer is opened from *Data → Modify account data* on the account page and has five sections — **Production**, **Participation**, **Attestations**, **Vaults**, **Migrations**. Every control defaults to *unchanged*, so a setup transaction only alters what you explicitly touch, and multiple changes batch into one transaction.
+The network participation composer is opened from the *Staking* action on the account page and has five sections — **Production**, **Participation**, **Attestations**, **Vaults**, **Migrations**. Every control defaults to *unchanged*, so a setup transaction only alters what you explicitly touch, and multiple changes batch into one transaction.
 
 - **Production** — `ENABLE`/`DISABLE` block production; enabling adds a **production stake** field — the TAN staked to qualify for producer duties and rewards.
 - **Participation** — the same pattern for bridge committee membership: enable it and specify the **allocation** (with a `Full` shortcut to stake the whole balance).

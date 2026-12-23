@@ -141,3 +141,6 @@ export function decodeTxParam(value: string): string {
     hex += binary.charCodeAt(i).toString(16).padStart(2, '0');
   return hex;
 }
+export function toApprovePath(transaction: string, back?: string): string {
+  return `/approve?transaction=${encodeURIComponent(transaction)}${back != null && back.length > 0 ? '&back=' + encodeURIComponent(back) : ''}`;
+}

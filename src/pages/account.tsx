@@ -1,6 +1,6 @@
 import { Box, Button, Card, Flex, SegmentedControl, Spinner, Tabs, Text } from "@radix-ui/themes";
 import { useNavigate, useParams, useSearchParams, Link } from "react-router";
-import { mdiAlertCircleOutline, mdiBankOutline, mdiDatabaseOutline, mdiOpenInNew, mdiRefresh } from "@mdi/js";
+import { mdiAlertCircleOutline, mdiArrowDown, mdiArrowUp, mdiBankOutline, mdiDatabaseOutline, mdiFileEditOutline, mdiOpenInNew, mdiRefresh, mdiShapeCirclePlus } from "@mdi/js";
 import { useCallback, useEffect, useState, useMemo, useRef } from "react";
 import { AlertBox, AlertType } from "../components/alert";
 import { AppData, usePageTitle, useSsrPageMeta, type SsrPage } from "../core/app";
@@ -20,7 +20,6 @@ import { AppStorage, StorageField } from "../core/storage";
 import WalletHead from "../components/wallet-head";
 
 import WalletGate from "../components/gate";
-import { PayDialog, SetupDialog } from "../components/builder";
 import BigNumber from "bignumber.js";
 import InfiniteScroll from 'react-infinite-scroll-component';
 import Icon from "../components/icon";
@@ -62,8 +61,16 @@ export default function AccountPage() {
   const [production, setProduction] = useState<any>(null);
   const [selectedAddress, setSelectedAddress] = useState<number>(0);
   const [control, setControl] = useState<'balance' | 'address' | 'storage'>(() => search.get('view') == 'address' ? 'address' : search.get('view') == 'data' ? 'storage' : 'balance');
-  const [payOpen, setPayOpen] = useState(false);
-  const [setupOpen, setSetupOpen] = useState(false);
+  const accountPath = '/account' + (paramsId ? '/' + paramsId : '');
+  const openSend = useCallback((asset: AssetId | null) => {
+    const params = new URLSearchParams({ compose: 'send', back: accountPath });
+    if (asset != null)
+      params.set('asset', asset.id.toString());
+    if (!self)
+      params.set('address', ownerAddress);
+
+    navigate('/approve?' + params.toString());
+  }, [navigate, accountPath, self, ownerAddress]);
   const [finalizedTransactions, setFinalizedTransactions] = useState<{ transaction: any, receipt?: any, state?: SummaryState }[]>((AppData.ssr?.transactions as { transaction: any, receipt?: any, state?: SummaryState }[] | undefined) ?? []);
   const [mempoolTransactions, setMempoolTransactions] = useState<any[]>((AppData.ssr?.mempoolTransactions as any[] | undefined) ?? []);
   const [preattestations, setPreattestations] = useState<PreattestationRecord[]>((AppData.ssr?.preattestations as PreattestationRecord[] | undefined) ?? []);
@@ -73,7 +80,7 @@ export default function AccountPage() {
     const known: Record<string, true> = {};
     mempoolTransactions.forEach((x) => { if (x?.hash != null) known[x.hash] = true; });
     finalizedTransactions.forEach((x) => { if (x.transaction?.hash != null) known[x.transaction.hash] = true; });
-    const pendingOffchain = preattestations.filter((x) => known[x.transaction_id] !== true).map((x) => ({ transaction: { hash: null, type: 'attestate', proof: { transaction_id: x.transaction_id } } }));
+    const pendingOffchain = preattestations.filter((x) => known[x.transaction_id] !== true).map((x) => ({ transaction: { hash: null, asset: new AssetId(x.asset?.id || undefined), type: 'attestate', proof: { transaction_id: x.transaction_id } } }));
     return [...pendingOffchain, ...mempoolTransactions.map((x) => ({ transaction: x })), ...finalizedTransactions];
   }, [finalizedTransactions, mempoolTransactions, preattestations]);
   const filteredAddresses = useMemo((): any[] => {
@@ -433,16 +440,16 @@ export default function AccountPage() {
           </div>
 
           <SegmentedControl.Root className="on-page" value={control} radius="full" size="3" mt="4" mb="4" onValueChange={(value) => setSearch({ view: value == 'address' ? 'address' : value == 'storage' ? 'data' : 'balance' })}>
-            <SegmentedControl.Item value="address">
-              <Flex gap="2" align="center">
-                { loading && control == 'address' && <Spinner /> }
-                <Text size="2">Address</Text>
-              </Flex>
-            </SegmentedControl.Item>
             <SegmentedControl.Item value="balance">
               <Flex gap="2" align="center">
                 { loading && control == 'balance' && <Spinner /> }
                 <Text size="2">Balance</Text>
+              </Flex>
+            </SegmentedControl.Item>
+            <SegmentedControl.Item value="address">
+              <Flex gap="2" align="center">
+                { loading && control == 'address' && <Spinner /> }
+                <Text size="2">Address</Text>
               </Flex>
             </SegmentedControl.Item>
             <SegmentedControl.Item value="storage">
@@ -507,7 +514,7 @@ export default function AccountPage() {
                 <Card className="fx-in" style={{ padding: '6px 18px' }}>
                   {
                     assets.map((item) =>
-                      <div key={item.asset.id + '_balance'} className="asset-row fx-in">
+                      <div key={item.asset.id + '_balance'} className="asset-row fx-in" style={{ cursor: 'pointer' }} onClick={() => openSend(new AssetId(item.asset.id))}>
                         <AssetImage asset={item.asset} iconSize="40px"></AssetImage>
                         <div className="asset-main">
                           <div className="asset-name"><AssetName asset={item.asset} size="3"></AssetName></div>
@@ -529,13 +536,27 @@ export default function AccountPage() {
               }
               {
                 !self &&
-                <Button variant="surface" className="btn-block on-page" size="3" mt="4" onClick={() => setPayOpen(true)}>Send to this account</Button>
+                <Button variant="surface" className="btn-block on-page" size="3" mt="4" onClick={() => openSend(null)}>Send to this account</Button>
               }
               {
                 self &&
-                <Flex gap="2" mt="4">
-                  <Button variant="surface" className="on-page" size="3" style={{ flex: 1 }} onClick={() => navigate('/vault')}>Top-up &amp; send</Button>
-                  <Button variant="surface" className="on-page" size="3" style={{ flex: 1 }} onClick={() => setPayOpen(true)}>Transfer &amp; actions</Button>
+                <Flex gap="0" mt="4" style={{ justifyContent: 'space-around' }}>
+                  <button type="button" className="icon-action" onClick={() => navigate('/receive')}>
+                    <span className="icon-action-ava"><Icon path={mdiArrowDown} size={0.9}></Icon></span>
+                    Receive
+                  </button>
+                  <button type="button" className="icon-action" onClick={() => openSend(null)}>
+                    <span className="icon-action-ava"><Icon path={mdiArrowUp} size={0.9}></Icon></span>
+                    Send
+                  </button>
+                  <button type="button" className="icon-action" onClick={() => navigate('/approve?compose=setup&back=' + encodeURIComponent(accountPath))}>
+                    <span className="icon-action-ava"><Icon path={mdiShapeCirclePlus} size={0.9}></Icon></span>
+                    Staking
+                  </button>
+                  <button type="button" className="icon-action" onClick={() => navigate('/approve?back=' + encodeURIComponent(accountPath))}>
+                    <span className="icon-action-ava"><Icon path={mdiFileEditOutline} size={0.9}></Icon></span>
+                    Approve
+                  </button>
                 </Flex>
               }
             </Tabs.Content>
@@ -639,10 +660,6 @@ export default function AccountPage() {
                   </div>
                 </Card>
               }
-              {
-                self &&
-                <Button variant="surface" className="btn-block on-page" size="3" mt="4" onClick={() => setSetupOpen(true)}>Network participation</Button>
-              }
             </Tabs.Content>
           </Tabs.Root>
         </>
@@ -669,8 +686,6 @@ export default function AccountPage() {
           </InfiniteScroll>
         </Box>
       }
-      <PayDialog open={payOpen} onOpenChange={setPayOpen} initialAddress={!self ? ownerAddress : undefined} back={'/account' + (paramsId ? '/' + paramsId : '')} />
-      <SetupDialog open={setupOpen} onOpenChange={setSetupOpen} blockchains={blockchains} back={'/account' + (paramsId ? '/' + paramsId : '')} />
     </Box>
   );
 }
