@@ -288,14 +288,10 @@ export default function ExplorerPage() {
   }, []);
   useEffect(() => {
     const view = search.get('view');
-    if (view != null && ['blocks', 'transactions', 'vaults'].includes(view)) {
-      setTab(view as any);
-    }
+    setTab(view == 'transactions' || view == 'vaults' ? view : 'blocks');
 
     const parsed = parseAssetRef(search.get('asset'));
-    if (parsed != null && parsed.id != (asset?.id ?? '')) {
-      setAsset(parsed);
-    }
+    setAsset((current) => parsed != null ? (parsed.id != (current?.id ?? '') ? parsed : current) : null);
   }, [search]);
 
   return (

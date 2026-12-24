@@ -368,7 +368,7 @@ function Vault(props: { blockchains: any[], blockchain?: AssetId, initialWitness
                     }
                   </div>
                 </div>
-                { wc?.session != null && <span className="badge ok">{ UiUtil.toAddress(wc.session.address, 5) }</span> }
+                { wc?.session != null && <span className="badge ok fx-in">{ UiUtil.toAddress(wc.session.address, 5) }</span> }
               </div>
               {
                 !wcFallback &&

@@ -1568,6 +1568,8 @@ export default function PortfolioPage() {
       setViewer('wallet');
     } else {
       setHistoric(null);
+      setSettled(false);
+      setViewer(baseAddress != null ? 'wallet' : 'atomic-router');
     }
   }, [search]);
   const accountParamRef = useRef(accountParam);

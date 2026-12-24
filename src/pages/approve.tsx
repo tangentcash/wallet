@@ -139,6 +139,9 @@ function toSimpleTransaction(input: any): Record<string, any> {
   }
   return output;
 }
+function paymentLabel(index: number, total: number): string {
+  return total == 1 ? 'Payment' : `Payment ${index + 1}`;
+}
 function toFeeQuantity(value: any): BigNumber {
   if (BigNumber.isBigNumber(value))
     return value as BigNumber;
@@ -240,18 +243,18 @@ function PayForm(props: {
       const payment = to[i];
       const address = String(payment.address || '').trim();
       if (address == ownerAddress)
-        return `Payment ${i + 1}: paying to yourself`;
+        return `${paymentLabel(i, to.length)}: paying to yourself`;
 
       const publicKeyHash = Signing.decodeAddress(address);
       if (!publicKeyHash || publicKeyHash.data.length != 20)
-        return isNativeAsset || to.length > 1 ? `Payment ${i + 1}: not a valid tangent address` : `Payment ${i + 1}: type in a Tangent or ${Assetlist.toName(AssetId.fromHandle(assetChain))} address`;
+        return isNativeAsset || to.length > 1 ? `${paymentLabel(i, to.length)}: not a valid tangent address` : `${paymentLabel(i, to.length)}: type in a Tangent or ${Assetlist.toName(AssetId.fromHandle(assetChain))} address`;
 
       try {
         const numeric = new BigNumber(String(payment.value).trim());
         if (!numeric.isFinite() || !numeric.isPositive())
           throw false;
       } catch {
-        return `Payment ${i + 1}: not a valid value`;
+        return `${paymentLabel(i, to.length)}: not a valid value`;
       }
     }
 
@@ -473,7 +476,7 @@ function PayForm(props: {
                       </Tooltip>
                       {
                         payAsset != null &&
-                        <span className="token-select static">
+                        <span className="token-select static fx-in">
                           <AssetImage asset={payAsset.asset} iconSize="24px"></AssetImage>
                           { UiUtil.toAssetSymbol(payAsset.asset) }
                         </span>
@@ -494,7 +497,7 @@ function PayForm(props: {
             }
             {
               offChain &&
-              <div style={{ color: 'var(--text-2)', fontSize: '13px', marginTop: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <div className="fx-in" style={{ color: 'var(--text-2)', fontSize: '13px', marginTop: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
                 <Tooltip content={selectedQuote != null ? 'Relayer-quoted network fee, valid until block #' + selectedQuote.expiryBlockNumber.toNumber() : 'Fee to be deducted from account balance'}>
                   <span style={{ flex: 'none' }}>{ selectedQuote != null ? 'Network fee' : 'Vault fee' }</span>
                 </Tooltip>
@@ -658,7 +661,7 @@ function SetupForm(props: {
             {
               attestations.map((item, index) =>
                 <Box mt="3" key={index} className="pay-card setup-card">
-                  <Flex align="center" justify="between" style={{ marginBottom: 8 }}>
+                  <Flex align="center" justify="between" style={{ marginBottom: 14 }}>
                     <Flex align="center" gap="2">
                       <AssetImage asset={item.asset} size="1" iconSize="24px"></AssetImage>
                       <span style={{ fontWeight: 700, fontSize: 14 }}>{ item.asset.chain } attestation</span>
@@ -710,7 +713,7 @@ function SetupForm(props: {
             {
               bridges.map((item, index) =>
                 <Box mt="3" key={index} className="pay-card setup-card">
-                  <Flex align="center" justify="between" style={{ marginBottom: 8 }}>
+                  <Flex align="center" justify="between" style={{ marginBottom: 14 }}>
                     <Flex align="center" gap="2">
                       <AssetImage asset={item.asset} size="1" iconSize="24px"></AssetImage>
                       <span style={{ fontWeight: 700, fontSize: 14 }}>{ item.asset.chain } vault</span>
@@ -942,7 +945,7 @@ export default function ApprovePage() {
   const quietProgram = (program instanceof ApproveTransaction) && !urlTransaction && !program.hexMessage;
   const gasReviewHint = transactionError == '"Review action" to set gas price/limit';
   const buildTransaction = useCallback(async (options?: { prebuilt?: TransactionOutput, gasPrice?: BigNumber, gasLimit?: BigNumber, nonce?: BigNumber, nonceFresh?: boolean }): Promise<TransactionOutput | null> => {
-    if (programError || loadingTransaction)
+    if (programError != null || loadingTransaction)
       return null;
     
     let resolvedNonce = options?.nonce ?? nonce;
@@ -961,7 +964,6 @@ export default function ApprovePage() {
         setTransactionData(output);
         if (program instanceof ApproveTransaction)
           await decodeApprovableTransaction(output.data, true);
-        setLoadingTransaction(false);
         return output;
       };
       if (program instanceof ApproveTransaction && program.typename == 'route') {
@@ -986,16 +988,15 @@ export default function ApprovePage() {
             includeRoutingAddress = !accounts || !accounts.length;
           } catch { }
         }
-        let args: any = {
-          powChallengeExtension: true,
-          powChallengeBlockHash: powChallenge.blockHash,
-          powChallengeSolution: powChallenge.solution,
-          bridgeHash: bridgeHash,
-          routingAddress: includeRoutingAddress ? routingAddress : ''
-        };
         return await buildProgram({
           type: new Transactions.Route(),
-          args: args
+          args: {
+            powChallengeExtension: true,
+            powChallengeBlockHash: powChallenge.blockHash,
+            powChallengeSolution: powChallenge.solution,
+            bridgeHash: bridgeHash,
+            routingAddress: includeRoutingAddress ? routingAddress : ''
+          }
         });
       } else if (program instanceof ApproveTransaction) {
         const type = new Ledger.Unknown();
@@ -1009,20 +1010,19 @@ export default function ApprovePage() {
       }
       
       throw new Error('bad program type');
-    } catch (exception) {
-      AlertBox.open(AlertType.Error, (exception as Error).message);
+    } finally {
       setLoadingTransaction(false);
-      return null;
     }
   }, [programError, loadingTransaction, assets, asset, nonce, gasPrice, gasLimit, program, ownerAddress]);
   const calculateTransactionGas = useCallback(async (percentile: number) => {
     if (programError || loadingGasPriceAndPrice)
       return false;
     
-    let presetGasPrice = new BigNumber(-1);
-    let presetGasLimit = new BigNumber(-1);
     setLoadingGasPriceAndPrice(true);
     setSimulationError('');
+    try {
+    let presetGasPrice = new BigNumber(-1);
+    let presetGasLimit = new BigNumber(-1);
     try {
       const gas = await RPC.getGasPrice(new AssetId(assets[asset].asset.id), percentile);
       if (!gas)
@@ -1040,15 +1040,17 @@ export default function ApprovePage() {
     let resolvedNonce: BigNumber | null = null;
     try {
       let output = await buildTransaction({ gasPrice: presetGasPrice });
-      if (!output)
-        throw new Error('cannot build transaction');
+      if (output == null)
+        return false;
+
       resolvedNonce = new BigNumber(output.body.nonce.toString());
 
       if (!presetGasPrice.gt(0) && output.data.length / 2 > Chain.policy.ZERO_GAS_PRICE_SIZE_LIMIT) {
         presetGasPrice = new BigNumber(Chain.policy.MIN_GAS_PRICE);
         output = await buildTransaction({ gasPrice: presetGasPrice, nonce: resolvedNonce, nonceFresh: true });
-        if (!output)
-          throw new Error('cannot build transaction');
+        if (output == null)
+          return false;
+
         resolvedNonce = new BigNumber(output.body.nonce.toString());
       }
 
@@ -1087,34 +1089,41 @@ export default function ApprovePage() {
     
     setGasPrice(presetGasPrice.gte(0) ? ByteUtil.bigNumberToString(presetGasPrice) : '');
     setGasLimit(presetGasLimit.gte(0) ? ByteUtil.bigNumberToString(presetGasLimit) : '');
-    setLoadingGasPriceAndPrice(false);
     return true;
+    } finally {
+      setLoadingGasPriceAndPrice(false);
+    }
   }, [loadingGasPriceAndPrice, programError, loadingTransaction, nonce, assets, asset, program, buildTransaction]);
   const submitTransaction = useCallback(async () => {
-    if (loadingTransaction)
+    let output: TransactionOutput | null = null;
+    try {
+      output = await buildTransaction();
+    } catch (exception) {
+      AlertBox.open(AlertType.Error, 'Cannot build transaction: ' + (exception as Error).message);
       return false;
+    }
 
-    const output = await buildTransaction();
-    if (!output) {
+    if (output == null) {
       AlertBox.open(AlertType.Error, 'Cannot build transaction');
       return false;
     }
 
+    const built = output;
     setLoadingTransaction(true);
     try {
-      const hash = await RPC.submitTransaction(output.data);
+      const hash = await RPC.submitTransaction(built.data);
       if (hash != null) {
         invalidateBalances();
         if (AppData.approveTransaction) {
-          AppData.approveTransaction({ hash: new Uint256(hash), message: ByteUtil.hexStringToUint8Array(output.data), signature: output.body.signature });
+          AppData.approveTransaction({ hash: new Uint256(hash), message: ByteUtil.hexStringToUint8Array(built.data), signature: built.body.signature });
         }
 
         setNonce(null);
         setSimulation((prev) => {
           setSent(prev ? {
-            transaction: { ...prev.transaction, hash: output.hash },
-            receipt: output.receipt || prev.receipt,
-            state: EventResolver.calculateSummaryState((output.receipt || prev.receipt)?.events)
+            transaction: { ...prev.transaction, hash: built.hash },
+            receipt: built.receipt || prev.receipt,
+            state: EventResolver.calculateSummaryState((built.receipt || prev.receipt)?.events)
           } : null);
           return null;
         });
@@ -1292,7 +1301,7 @@ export default function ApprovePage() {
           <TransactionView variant="row" ownerAddress={ownerAddress} transaction={sent.transaction} receipt={sent.receipt || undefined} state={sent.state || undefined} preview="Transaction accepted"></TransactionView>
           {
             Array.isArray(sent.transaction.transactions) && sent.transaction.transactions.map((subtransaction: any, index: number) =>
-              <Box style={{ marginTop: 8 }} key={subtransaction.action.hash + index.toString()}>
+              <Box style={{ marginTop: 14 }} key={subtransaction.action.hash + index.toString()}>
                 <TransactionView variant="row" ownerAddress={ownerAddress} transaction={subtransaction.action} preview={'Internal transaction #' + (index + 1).toString()}></TransactionView>
               </Box>
             )
@@ -1313,24 +1322,6 @@ export default function ApprovePage() {
         </Tooltip>
       </WalletHead>
       <Box className="rt-Card" style={{ padding: 20, borderRadius: 'var(--r-lg)' }}>
-        {
-          params.notes.length > 0 &&
-          <Box className="tx-notes" mb="3">
-            {
-              params.op != null && params.op.length > 0 &&
-              <div className="tx-note-op">{params.op}</div>
-            }
-            {params.notes.map((note, index) =>
-              <div className="tx-note" key={index}>
-                {
-                  note.path != null &&
-                  <span className="tx-note-ico"><Icon path={note.path} size={0.9}></Icon></span>
-                }
-                <span className="tx-note-text">{note.text}</span>
-              </div>)
-            }
-          </Box>
-        }
         <Select.Root size="3" value={asset.toString()} onValueChange={(value) => setAsset(parseInt(value))}>
           <Select.Trigger variant="surface" placeholder="Paying with asset" style={{ width: '100%' }} className={asset >= 0 || !assets.length ? undefined : 'shadow-rainbow-animation'}>
           </Select.Trigger>
@@ -1370,13 +1361,25 @@ export default function ApprovePage() {
           )
         }
         {
-          asset != -1 && params.compose == null && (program instanceof ApproveTransaction) && urlTransaction ?
-          <Box mt="3">
-            <Tooltip content="Original approval transaction data (hex or binary)">
-              <TextField.Root size="3" placeholder="Raw transaction data" type="text" value={'Data: ' + UiUtil.toAddress(program.hexMessage, 12)} readOnly={true} />
-            </Tooltip>
-          </Box> :
-          asset != -1 && params.compose == null && (program instanceof ApproveTransaction) &&
+          params.notes.length > 0 &&
+          <Box className="tx-notes" mt="3">
+            {
+              params.op != null && params.op.length > 0 &&
+              <div className="tx-note-op">{params.op}</div>
+            }
+            {params.notes.map((note, index) =>
+              <div className="tx-note" key={index}>
+                {
+                  note.path != null &&
+                  <span className="tx-note-ico"><Icon path={note.path} size={0.9}></Icon></span>
+                }
+                <span className="tx-note-text">{note.text}</span>
+              </div>)
+            }
+          </Box>
+        }
+        {
+          asset != -1 && params.compose == null && !urlTransaction && (program instanceof ApproveTransaction) &&
           <Flex justify="between" mt="3" gap="1">
             <Box width="100%">
               <form action="" onSubmit={(e) => {
@@ -1413,7 +1416,7 @@ export default function ApprovePage() {
         }
         {
           asset != -1 && !proMode && gasLimit.length > 0 && gasPrice.length > 0 &&
-          <div className="dl" style={{ padding: '0 6px', marginTop: 6 }}>
+          <div className="dl fx-in" style={{ padding: '0 6px', marginTop: 6 }}>
             <div className="dl-row"><span className="dl-k">Gas limit</span><span className="dl-v num">{ new BigNumber(gasLimit).toNumber().toLocaleString() } units</span></div>
             <div className="dl-row"><span className="dl-k">Fee paid</span><span className="dl-v num">{ UiUtil.toMoney(gasAsset, maxFeeValue) }</span></div>
           </div>
@@ -1463,7 +1466,7 @@ export default function ApprovePage() {
             </Flex>
             {
               sendingValue.gt(0) && gasAsset?.id == assets[asset].asset.id && maxFeeValue.dividedBy(sendingValue).multipliedBy(100).toNumber() > 40.0 &&
-              <Flex justify="center" pt="4">
+              <Flex className="fx-in" justify="center" pt="4">
                 <Text color="yellow" size="2" weight="medium">Warning: transaction fee may cost up to {maxFeeValue.dividedBy(sendingValue).multipliedBy(100).toNumber().toFixed(2)}% of paying value</Text>
               </Flex>
             }
@@ -1472,11 +1475,11 @@ export default function ApprovePage() {
       </Box>
       {
         previewTransaction != null &&
-        <Box style={{ marginTop: 8 }}>
+        <Box className="fx-in" style={{ marginTop: 14 }}>
           <TransactionView variant="row" ownerAddress={ownerAddress} transaction={previewTransaction} receipt={simulation?.receipt || undefined} state={simulation?.state || undefined} preview={true}></TransactionView>
           {
             Array.isArray(previewTransaction.transactions) && previewTransaction.transactions.map((subtransaction: any, index: number) =>
-              <Box style={{ marginTop: 8 }} key={subtransaction.action.hash + index.toString()}>
+              <Box style={{ marginTop: 14 }} key={subtransaction.action.hash + index.toString()}>
                 <TransactionView variant="row" ownerAddress={ownerAddress} transaction={subtransaction.action} preview={'Internal transaction #' + (index + 1).toString()}></TransactionView>
               </Box>
             )
@@ -1485,7 +1488,7 @@ export default function ApprovePage() {
       }
       {
         powProgress != null &&
-        <Box pt="4" px="3">
+        <Box className="fx-in" pt="4" px="3">
           <Progress value={powProgress} size="3" color="jade" />
           <Flex pt="2" gap="1" justify="center" align="center">
             <Icon path={mdiShovel} size={0.6} />
@@ -1496,13 +1499,13 @@ export default function ApprovePage() {
       {
         inComposePre ?
           composeError != null ?
-          <div className="callout err" style={{ marginTop: 8 }}>
+          <div className="callout err fx-in" style={{ marginTop: 14 }}>
             <Icon path={mdiAlertCircleOutline} size={1} />
             <span>{ composeError }</span>
           </div> : null
           :
         !quietProgram && (programError || simulationError || (transactionError && !gasReviewHint)) ?
-        <div className="callout err" style={{ marginTop: 8 }}>
+        <div className="callout err fx-in" style={{ marginTop: 14 }}>
           <Icon path={mdiAlertCircleOutline} size={1} />
           <span>{ programError || simulationError || transactionError }</span>
         </div> : null

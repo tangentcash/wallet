@@ -970,9 +970,7 @@ export function TransactionView(props: { variant?: 'row' | 'full', ownerAddress:
         <Collapsible.Root open={expanded}>
           <div className="card" style={{ padding: '4px 18px' }} onClick={() => setExpanded(!expanded)}>{ row }</div>
           <Collapsible.Content>
-            <div style={{ paddingBottom: 16 }}>
-              <TransactionDetails transaction={transaction} receipt={receipt} state={state} preview={props.preview}></TransactionDetails>
-            </div>
+            <TransactionDetails transaction={transaction} receipt={receipt} state={state} preview={props.preview}></TransactionDetails>
           </Collapsible.Content>
         </Collapsible.Root>
       )
