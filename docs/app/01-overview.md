@@ -18,7 +18,7 @@ The bottom bar carries three sections:
 
 ## Home
 
-The Home page is the wallet-and-market hub. The header chip opens the account sheet, shows the portfolio worth in your display currency with the 24h profit, and lets you refresh balances. The tabs cover account balances with open orders and positions (**Balance**), instant routed swaps (**Swap**), the searchable market list (**Trade**) and delegated liquidity vaults (**Earn**). Every tab is also a URL (`?view=wallet`, `?view=router`, `?view=atomic-router`, `?view=pairs`, `?view=delegated-pools`), so any state — including swap assets, amounts and slippage — is shareable. Without a connected wallet the page opens on the cross-chain **Atomic swap** flow.
+The Home page is the wallet-and-market hub. The header chip opens the account sheet, shows the portfolio worth in your display currency with the 24h profit, and lets you refresh balances. The tabs cover account balances with open orders and positions (**Balance**), instant routed swaps (**Swap**), the searchable market list (**Trade**) and delegated liquidity pools (**Earn**). Every tab is also a URL (`?view=wallet`, `?view=router`, `?view=atomic-router`, `?view=pairs`, `?view=delegated-pools`), so any state — including swap assets, amounts and slippage — is shareable. Without a connected wallet the page opens on the cross-chain **Atomic swap** flow.
 
 ![Home](./../assets/01-overview/1.png)
 

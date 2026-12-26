@@ -5,10 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:light": "vite --mode light",
     "make": "tsc && vite build",
     "make:ssr": "tsc && vite build && vite build --config src-server/vite.config.ts && node -e \"const fs=require('fs');fs.mkdirSync('dist/server/assets',{recursive:true});fs.copyFileSync('node_modules/@resvg/resvg-wasm/index_bg.wasm','dist/server/assets/resvg-index-bg.wasm');for(const f of ['Inter-Regular.ttf','Inter-SemiBold.ttf','Inter-Bold.ttf'])fs.copyFileSync('src-server/assets/'+f,'dist/server/assets/'+f)\"",
-    "ssr": "node dist/server/index.js",
-    "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev --features devtools",
     "icon": "node src-tauri/scripts/gen-icons.mjs"

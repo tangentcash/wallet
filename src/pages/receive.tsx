@@ -355,153 +355,153 @@ function Vault(props: { blockchains: any[], blockchain?: AssetId, initialWitness
           {
             !loading && requiresSenderAddress &&
             <>
-            <div className="card" style={{ marginTop: 14 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-                <AssetImage asset={blockchain} iconSize="34px"></AssetImage>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 750, fontSize: 16 }}><AssetName asset={blockchain} badge={false}></AssetName></div>
-                  <div className="tiny dim">
-                    {
-                      wcFallback ?
-                      (senderAddresses.length > 0 ? <span className="router-link" style={{ cursor: 'pointer' }} onClick={() => setSenderDialog(true)}>Registered senders · { senderAddresses.length }</span> : 'Registered sender · 0') :
-                      'via WalletConnect'
-                    }
-                  </div>
-                </div>
-                { wc?.session != null && <span className="badge ok fx-in">{ UiUtil.toAddress(wc.session.address, 5) }</span> }
-              </div>
-              {
-                !wcFallback &&
-                (
-                  wc?.session == null ?
-                  <>
-                    <Button className="btn-brand btn-block" loading={wc?.lazy} onClick={() => {
-                      setWc(prev => prev ? { ...prev, modal: true } : { modal: true, lazy: true, custom: false, session: null, symbol: null, token: null, amount: '' });
-                      if (!wc?.session)
-                        wcContext.current?.acquire();
-                    }}>Connect wallet &amp; add funds</Button>
-                    <div style={{ marginTop: 12, textAlign: 'center' }}>
-                      <button type="button" className="mode-switch" onClick={() => setWcFallback(true)}>No WalletConnect? Add a sender address</button>
-                    </div>
-                  </> :
-                  <>
-                    <Select.Root size="3" value={wc.custom ? '__$$$custom_token$$$__' : (wc.token || '__$$$native_token$$$__')} onValueChange={(item) => setWc(prev => {
-                      const result: { custom: boolean, token: string | null, symbol: string | null } = { custom: false, token: null, symbol: null };
-                      switch (item) {
-                        case '__$$$native_token$$$__':
-                          result.custom = false;
-                          result.token = null;
-                          result.symbol = null;
-                          break;
-                        case '__$$$custom_token$$$__':
-                          result.custom = true;
-                          result.token = null;
-                          result.symbol = null;
-                          break;
-                        default: {
-                          const target = item ? prev?.session?.tokens.find((v) => v.contractAddress == item) : null;
-                          result.custom = false;
-                          result.token = target?.contractAddress || null;
-                          result.symbol = target?.symbol || null;
-                        }
+              <div className="card" style={{ marginTop: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+                  <AssetImage asset={blockchain} iconSize="34px"></AssetImage>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontWeight: 750, fontSize: 16 }}><AssetName asset={blockchain} badge={false}></AssetName></div>
+                    <div className="tiny dim">
+                      {
+                        wcFallback ?
+                        (senderAddresses.length > 0 ? <span className="router-link" style={{ cursor: 'pointer' }} onClick={() => setSenderDialog(true)}>Registered senders · { senderAddresses.length }</span> : 'Registered sender · 0') :
+                        'via WalletConnect'
                       }
-                      return prev ? { ...prev, ...result } : null;
-                    })}>
-                      <Select.Trigger style={{ width: '100%', flexShrink: 'initial' }} />
-                      <Select.Content color="gray">
-                        <Select.Group>
-                          <Select.Label>Tokens found</Select.Label>
-                          <Select.Item value="__$$$native_token$$$__">
-                            <Flex gap="1" align="center">
-                              <AssetImage asset={blockchain || new AssetId()} size="1" iconSize="20px"></AssetImage>
-                              <AssetName asset={blockchain || new AssetId()} size="3"></AssetName>
-                            </Flex>
-                          </Select.Item>
-                          {
-                            wc.session.tokens.map((item) => {
-                              const asset = AssetId.fromHandle(blockchain?.chain || '', item.symbol, item.contractAddress);
-                              return (
-                                <Select.Item key={item.contractAddress} value={item.contractAddress}>
-                                  <Flex gap="1" align="center">
-                                    <AssetImage asset={asset} size="1" iconSize="20px"></AssetImage>
-                                    <AssetName asset={asset} size="3"></AssetName>
-                                  </Flex>
-                                </Select.Item>
-                              )
-                            })
+                    </div>
+                  </div>
+                  { wc?.session != null && <span className="badge ok fx-in">{ UiUtil.toAddress(wc.session.address, 5) }</span> }
+                </div>
+                {
+                  !wcFallback &&
+                  (
+                    wc?.session == null ?
+                    <>
+                      <Button className="btn-brand btn-block" loading={wc?.lazy} onClick={() => {
+                        setWc(prev => prev ? { ...prev, modal: true } : { modal: true, lazy: true, custom: false, session: null, symbol: null, token: null, amount: '' });
+                        if (!wc?.session)
+                          wcContext.current?.acquire();
+                      }}>Connect wallet &amp; add funds</Button>
+                      <div style={{ marginTop: 12, textAlign: 'center' }}>
+                        <button type="button" className="mode-switch" onClick={() => setWcFallback(true)}>No WalletConnect? Add a sender address</button>
+                      </div>
+                    </> :
+                    <>
+                      <Select.Root size="3" value={wc.custom ? '__$$$custom_token$$$__' : (wc.token || '__$$$native_token$$$__')} onValueChange={(item) => setWc(prev => {
+                        const result: { custom: boolean, token: string | null, symbol: string | null } = { custom: false, token: null, symbol: null };
+                        switch (item) {
+                          case '__$$$native_token$$$__':
+                            result.custom = false;
+                            result.token = null;
+                            result.symbol = null;
+                            break;
+                          case '__$$$custom_token$$$__':
+                            result.custom = true;
+                            result.token = null;
+                            result.symbol = null;
+                            break;
+                          default: {
+                            const target = item ? prev?.session?.tokens.find((v) => v.contractAddress == item) : null;
+                            result.custom = false;
+                            result.token = target?.contractAddress || null;
+                            result.symbol = target?.symbol || null;
                           }
-                        </Select.Group>
-                        <Select.Separator />
-                        <Select.Group>
-                          <Select.Label>Other options</Select.Label>
-                          <Select.Item value="__$$$custom_token$$$__">Custom token</Select.Item>
-                        </Select.Group>
-                      </Select.Content>
-                    </Select.Root>
-                    {
-                      wc.custom &&
+                        }
+                        return prev ? { ...prev, ...result } : null;
+                      })}>
+                        <Select.Trigger style={{ width: '100%', flexShrink: 'initial' }} />
+                        <Select.Content color="gray">
+                          <Select.Group>
+                            <Select.Label>Tokens found</Select.Label>
+                            <Select.Item value="__$$$native_token$$$__">
+                              <Flex gap="1" align="center">
+                                <AssetImage asset={blockchain || new AssetId()} size="1" iconSize="20px"></AssetImage>
+                                <AssetName asset={blockchain || new AssetId()} size="3"></AssetName>
+                              </Flex>
+                            </Select.Item>
+                            {
+                              wc.session.tokens.map((item) => {
+                                const asset = AssetId.fromHandle(blockchain?.chain || '', item.symbol, item.contractAddress);
+                                return (
+                                  <Select.Item key={item.contractAddress} value={item.contractAddress}>
+                                    <Flex gap="1" align="center">
+                                      <AssetImage asset={asset} size="1" iconSize="20px"></AssetImage>
+                                      <AssetName asset={asset} size="3"></AssetName>
+                                    </Flex>
+                                  </Select.Item>
+                                )
+                              })
+                            }
+                          </Select.Group>
+                          <Select.Separator />
+                          <Select.Group>
+                            <Select.Label>Other options</Select.Label>
+                            <Select.Item value="__$$$custom_token$$$__">Custom token</Select.Item>
+                          </Select.Group>
+                        </Select.Content>
+                      </Select.Root>
+                      {
+                        wc.custom &&
+                        <Box width="100%" mt="3">
+                          <Tooltip content="Enter a custom token contract address to use it for funding current account">
+                            <TextField.Root size="3" placeholder="Token contract address" type="text" value={wc.token || ''} onChange={(e) => setWc(prev => prev ? ({ ...prev, token: e.target.value.trim() || null }) : null)} />
+                          </Tooltip>
+                        </Box>
+                      }
                       <Box width="100%" mt="3">
-                        <Tooltip content="Enter a custom token contract address to use it for funding current account">
-                          <TextField.Root size="3" placeholder="Token contract address" type="text" value={wc.token || ''} onChange={(e) => setWc(prev => prev ? ({ ...prev, token: e.target.value.trim() || null }) : null)} />
+                        <Tooltip content={`Amount in ${wc.symbol || 'custom token'} to add to current account`}>
+                          <TextField.Root size="3" placeholder={`${wc.symbol || (wc.custom ? 'Custom token' : (blockchain?.chain || 'coin'))} amount`} type="number" value={wc.amount} onChange={(e) => setWc(prev => prev ? ({ ...prev, amount: TextUtil.toValue(prev.amount, e.target.value) }) : null)} />
                         </Tooltip>
                       </Box>
+                      <Flex gap="2" mt="4" align="center">
+                        <Button className="btn-brand" style={{ flex: 1 }} loading={wc.lazy} onClick={() => wcContext.current?.submit(wc.session?.address || '')}>Receive { wc.symbol || (wc.custom ? 'custom token' : (blockchain?.chain || 'coin')) }</Button>
+                        <Button variant="ghost" color="red" size="3" disabled={wc.lazy} onClick={() => {
+                          setWc(prev => prev ? ({ ...prev, session: null, modal: false }) : null);
+                          wcContext.current?.reset();
+                        }}>Forget</Button>
+                      </Flex>
+                    </>
+                  )
+                }
+                {
+                  wcFallback &&
+                  <>
+                    {
+                      senderAddresses.length > 0 && blockchainAddresses.bridge &&
+                      <div style={{ marginTop: 6 }}>
+                        <AddressView address={blockchainAddresses.bridge} policy={blockchain.routing_policy}></AddressView>
+                      </div>
                     }
-                    <Box width="100%" mt="3">
-                      <Tooltip content={`Amount in ${wc.symbol || 'custom token'} to add to current account`}>
-                        <TextField.Root size="3" placeholder={`${wc.symbol || (wc.custom ? 'Custom token' : (blockchain?.chain || 'coin'))} amount`} type="number" value={wc.amount} onChange={(e) => setWc(prev => prev ? ({ ...prev, amount: TextUtil.toValue(prev.amount, e.target.value) }) : null)} />
-                      </Tooltip>
-                    </Box>
-                    <Flex gap="2" mt="4" align="center">
-                      <Button className="btn-brand" style={{ flex: 1 }} loading={wc.lazy} onClick={() => wcContext.current?.submit(wc.session?.address || '')}>Receive { wc.symbol || (wc.custom ? 'custom token' : (blockchain?.chain || 'coin')) }</Button>
-                      <Button variant="ghost" color="red" size="3" disabled={wc.lazy} onClick={() => {
-                        setWc(prev => prev ? ({ ...prev, session: null, modal: false }) : null);
-                        wcContext.current?.reset();
-                      }}>Forget</Button>
+                    {
+                      senderAddresses.length == 0 &&
+                      <p className="small" style={{ color: 'var(--text-2)', lineHeight: 1.55 }}>Register the address you send <b style={{ color: 'var(--text)' }}>from</b> with one small on-chain action. Transfers from anyone else are ignored.</p>
+                    }
+                    <Flex gap="2" mt="3">
+                      <TextField.Root className="mono" size="3" placeholder={`${blockchain.chain || ''} sender address`} type="text" value={senderInput} onChange={(e) => setSenderInput(e.target.value)} style={{ flex: 1 }} />
+                      <IconButton className="btn-brand" size="3" aria-label="Register sender" onClick={() => claim()}><Icon path={mdiPlus} size={1}></Icon></IconButton>
                     </Flex>
+                    <div style={{ marginTop: 12, textAlign: 'center' }}>
+                      <button type="button" className="mode-switch" onClick={() => setWcFallback(false)}>Use WalletConnect instead</button>
+                    </div>
                   </>
-                )
+                }
+              </div>
+              {
+                wcFallback && senderAddresses.length == 0 &&
+                <div className="callout" style={{ marginTop: 14 }}>
+                  <Icon path={mdiInformationOutline} size={1}></Icon>
+                  <span>After the sender registration confirms, return here — the vault master deposit address appears.</span>
+                </div>
+              }
+              {
+                wcFallback && senderAddresses.length > 0 &&
+                <div className="callout warn" style={{ marginTop: 14 }}>
+                  <Icon path={mdiAlertCircleOutline} size={1}></Icon>
+                  <span>Deposits to this address are credited <b>only</b> from a registered sender address.</span>
+                </div>
               }
               {
                 wcFallback &&
-                <>
-                  {
-                    senderAddresses.length > 0 && blockchainAddresses.bridge &&
-                    <div style={{ marginTop: 6 }}>
-                      <AddressView address={blockchainAddresses.bridge} policy={blockchain.routing_policy}></AddressView>
-                    </div>
-                  }
-                  {
-                    senderAddresses.length == 0 &&
-                    <p className="small" style={{ color: 'var(--text-2)', lineHeight: 1.55 }}>Register the address you send <b style={{ color: 'var(--text)' }}>from</b> with one small on-chain action. Transfers from anyone else are ignored.</p>
-                  }
-                  <Flex gap="2" mt="3">
-                    <TextField.Root className="mono" size="3" placeholder={`${blockchain.chain || ''} sender address`} type="text" value={senderInput} onChange={(e) => setSenderInput(e.target.value)} style={{ flex: 1 }} />
-                    <IconButton className="btn-brand" size="3" aria-label="Register sender" onClick={() => claim()}><Icon path={mdiPlus} size={1}></Icon></IconButton>
-                  </Flex>
-                  <div style={{ marginTop: 12, textAlign: 'center' }}>
-                    <button type="button" className="mode-switch" onClick={() => setWcFallback(false)}>Use WalletConnect instead</button>
-                  </div>
-                </>
+                <div className="tiny dim" style={{ marginTop: 14, textAlign: 'center' }}>Shared vault address.</div>
               }
-            </div>
-            {
-              wcFallback && senderAddresses.length == 0 &&
-              <div className="callout" style={{ marginTop: 14 }}>
-                <Icon path={mdiInformationOutline} size={1}></Icon>
-                <span>After the sender registration confirms, return here — the vault master deposit address appears.</span>
-              </div>
-            }
-            {
-              wcFallback && senderAddresses.length > 0 &&
-              <div className="callout warn" style={{ marginTop: 14 }}>
-                <Icon path={mdiAlertCircleOutline} size={1}></Icon>
-                <span>Deposits to this address are credited <b>only</b> from a registered sender address.</span>
-              </div>
-            }
-            {
-              wcFallback &&
-              <div className="tiny dim" style={{ marginTop: 14, textAlign: 'center' }}>Shared vault address.</div>
-            }
             </>
           }
           {

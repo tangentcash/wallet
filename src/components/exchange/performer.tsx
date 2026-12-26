@@ -1,6 +1,6 @@
 import { Button, Flex, Spinner, Tooltip } from "@radix-ui/themes";
 import { CSSProperties, useCallback, useState } from "react";
-import { OrderCondition, OrderPolicy, OrderSide, Exchange, RouterPath, AggregatedPair } from "../../core/exchange";
+import { OrderCondition, OrderPolicy, OrderSide, Exchange, RouterPath, AggregatedPair, toFancyMoney } from "../../core/exchange";
 import { AlertBox, AlertType } from "./../alert";
 import { useNavigate } from "react-router";
 import { AssetId, Chain, Hashsig, Signing, Uint256 } from "tangentsdk/algorithm";
@@ -9,7 +9,7 @@ import { Spot } from "tangentsdk/types";
 import { Assetlist } from "tangentsdk/assetlist";
 import { SchemaUtil, Stream } from "tangentsdk/serialization";
 import { Transactions } from "tangentsdk/schema";
-import { encodeTxParam, toFancyMoney } from "../../core/utils";
+import { encodeTxParam } from "../../core/utils";
 import BigNumber from "bignumber.js";
 
 export type BuilderResult = {

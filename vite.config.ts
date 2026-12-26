@@ -54,7 +54,7 @@ export default defineConfig(async () => ({
   },
   define: {
     global: 'globalThis',
-    'process.env': {},
+    'process.env': {}
   },
   optimizeDeps: {
     include: ['buffer']

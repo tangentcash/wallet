@@ -2,11 +2,10 @@ import { Box, SegmentedControl, TextField, Tooltip } from "@radix-ui/themes";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { AppData, usePageTitle, breadcrumbJsonLd, useSsrPageMeta, type SsrPage } from "../../core/app";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Exchange, AccountTier, AggregatedLevel, AggregatedLog, AggregatedPair, Order, OrderCondition, OrderSide, Balance, Pool, Cursor, ExchangeField } from "../../core/exchange";
+import { Exchange, AccountTier, AggregatedLevel, AggregatedLog, AggregatedPair, Order, OrderCondition, OrderSide, Balance, Pool, Cursor, ExchangeField, toFancyMoney, toFancyValue } from "../../core/exchange";
 import { useEffectAsync, useDebouncedEventTick } from "../../core/react";
 import { CrosshairMode, PriceScaleMode } from "lightweight-charts";
 import { mdiAlert, mdiArrowDownBold, mdiArrowUpBold, mdiChartTimelineVariant, mdiCheckDecagram, mdiLayersMinus, mdiLayersPlus, mdiListBoxOutline } from "@mdi/js";
-import Icon from "../../components/icon";
 import { AlertBox, AlertType } from "../../components/alert";
 import { AssetId, Chain, LiquidityPool } from "tangentsdk/algorithm";
 import { Whitelist } from "tangentsdk/whitelist";
@@ -17,12 +16,13 @@ import { AssetImage } from "../../components/asset-image";
 import { AssetName } from "../../components/asset-name";
 import { ChartViewType, ChartWidget, SeriesOptions, PriceScope } from "../../components/exchange/chart";
 import { PoolView } from "../../components/exchange/pool";
+import { Assetlist } from "tangentsdk/assetlist";
+import { parseAssetRef, assetHandleToString } from "../../core/utils";
 import InfiniteScroll from 'react-infinite-scroll-component';
 import BigNumber from "bignumber.js";
 import OrderView from "../../components/exchange/order";
 import Clock from "../../components/exchange/clock";
-import { Assetlist } from "tangentsdk/assetlist";
-import { toFancyMoney, toFancyValue, parseAssetRef, assetHandleToString } from "../../core/utils";
+import Icon from "../../components/icon";
 
 type AggregatedGroupedLevel = {
   ids: number[],

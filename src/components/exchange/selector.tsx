@@ -5,12 +5,11 @@ import { AssetId, Chain } from "tangentsdk/algorithm";
 import { UiUtil } from "tangentsdk/ui";
 import { Whitelist } from "tangentsdk/whitelist";
 import { Assetlist } from "tangentsdk/assetlist";
-import BigNumber from "bignumber.js";
-import { Exchange, BlockchainInfo, Balance, ExchangeField } from "../../core/exchange";
+import { Exchange, BlockchainInfo, Balance, ExchangeField, toFancyMoney, toFancyAssetSymbol } from "../../core/exchange";
 import { AssetImage } from "../asset-image";
 import { AssetName } from "../asset-name";
 import { AppStorage } from "../../core/storage";
-import { toFancyMoney, toChainAssetSymbol } from "../../core/utils";
+import BigNumber from "bignumber.js";
 import Icon from "../icon";
 
 type SelectorAsset = { asset: AssetId, contractAddress: boolean | string, amount?: BigNumber };
@@ -40,7 +39,7 @@ function TokenRow(props: { item: SelectorAsset, onSelect: (asset: AssetId) => vo
         <div className="asset-main">
           <AssetName asset={item.asset} size="3"></AssetName>
           <div className="mono tiny dim" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
-            <span>{ toChainAssetSymbol(item.asset) }</span>
+            <span>{ toFancyAssetSymbol(item.asset) }</span>
             { typeof item.contractAddress == 'string' && <span>{ UiUtil.toAddress(item.contractAddress, 8) }</span> }
           </div>
         </div>

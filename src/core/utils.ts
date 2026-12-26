@@ -1,10 +1,16 @@
 import { AssetId, ByteUtil, Chain } from "tangentsdk/algorithm";
 import { Whitelist } from "tangentsdk/whitelist";
 import { RPC } from "tangentsdk/rpc";
-import { UiUtil } from "tangentsdk/ui";
-import { Exchange } from "./exchange";
 import BigNumber from "bignumber.js";
 
+function fromHandleSafe(chain: string, token?: string, contractAddress?: string): AssetId | null {
+  try {
+    const asset = token != null && contractAddress != null ? AssetId.fromHandle(chain, token, contractAddress) : AssetId.fromHandle(chain);
+    return asset.isValid() ? asset : null;
+  } catch {
+    return null;
+  }
+}
 export async function tipNumber(): Promise<number> {
   const value = await RPC.getBlockTipNumber();
   if (typeof value == 'string')
@@ -13,7 +19,6 @@ export async function tipNumber(): Promise<number> {
     return (value as BigNumber).toNumber();
   return Number(value) || 0;
 }
-
 export function assetHandleParam(asset: AssetId | null | undefined): string | null {
   if (asset == null)
     return null;
@@ -54,14 +59,6 @@ export function parseAssetRef(value: string | null | undefined): AssetId | null 
     return null;
   }
 }
-function fromHandleSafe(chain: string, token?: string, contractAddress?: string): AssetId | null {
-  try {
-    const asset = token != null && contractAddress != null ? AssetId.fromHandle(chain, token, contractAddress) : AssetId.fromHandle(chain);
-    return asset.isValid() ? asset : null;
-  } catch {
-    return null;
-  }
-}
 export function assetHandleToString(asset: AssetId | null | undefined): string | null {
   if (asset == null)
     return null;
@@ -69,12 +66,6 @@ export function assetHandleToString(asset: AssetId | null | undefined): string |
     return asset.chain != null && asset.chain.length > 0 ? asset.chain : asset.id;
   const explicit = asset.chain == Chain.policy.TOKEN_NAME && asset.handle.startsWith(':') ? asset.chain + asset.handle : asset.handle;
   return /^[A-Za-z0-9_.:-]+$/.test(explicit) ? explicit : asset.id;
-}
-export function toChainAssetSymbol(asset: AssetId): string {
-  return asset.token ? (asset.chain ? asset.chain + ' ' : '') + asset.token : (asset.chain || UiUtil.toAssetSymbol(asset));
-}
-export function toFancyMoneyChain(asset: AssetId | null, value: string | number | BigNumber | null): string {
-  return asset?.token ? toFancyMoney(null, value) + ' ' + toChainAssetSymbol(asset) : toFancyMoney(asset, value);
 }
 export function secondsToDuration(baseSeconds: number, short?: boolean): string {
   if (!baseSeconds)
@@ -101,29 +92,6 @@ export function secondsToDuration(baseSeconds: number, short?: boolean): string 
   else if (seconds >= SEC_PER_MIN)
     return toDuration(seconds / SEC_PER_MIN, short ? "m" : "minute");
   return toDuration(seconds, short ? "s" : "second");
-}
-export function toFancyPrecision(value: string | number | BigNumber | null, asset?: AssetId | null): BigNumber | null {
-  let numeric: BigNumber | null = value ? new BigNumber(BigNumber.isBigNumber(value) ? value.toPrecision(12) : value) : null;
-  if (numeric) {
-    if (asset != null && asset.id == Exchange.equityAsset.id) {
-      numeric = numeric?.multipliedBy(Exchange.equityRate);
-    }
-    
-    const test = numeric.abs();
-    if (test.gte(100))
-      numeric = numeric.decimalPlaces(2);
-    else if (test.gte(10))
-      numeric = numeric.decimalPlaces(3);
-    else if (test.gte(1))
-      numeric = numeric.decimalPlaces(4);
-  }
-  return numeric;
-}
-export function toFancyValue(asset: AssetId | null, value: string | number | BigNumber | null, delta: boolean, trailing: boolean) {
-  return UiUtil.toValue(asset, toFancyPrecision(value, asset), delta, trailing);
-}
-export function toFancyMoney(asset: AssetId | null, value: string | number | BigNumber | null, delta?: boolean) {
-  return UiUtil.toMoney(asset, toFancyPrecision(value, asset), delta);
 }
 export function encodeTxParam(data: Uint8Array): string {
   let binary = '';

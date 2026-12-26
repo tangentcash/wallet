@@ -43,7 +43,7 @@ Multi-chain tokens are labeled with their chain in the token pickers (`TAN USDC`
 
 ## Earn Tab
 
-The Earn tab lists **delegated liquidity** pools: vault-operated concentrated positions anyone can fund. Each pool shows current value, APR/APY, 24h volume and the operator's fee; funding a pool delegates your assets into the operator-managed range, and the position shows up on the Balance tab. The Earn cards are for **deposits only** — each card says so and links to the Balance tab, where the position can also be withdrawn. The `pools` view additionally lists self-managed liquidity positions on the markets, which you can copy the composition of.
+The Earn tab lists **delegated liquidity** pools: concentrated positions held by delegated-liquidity (DLP) contracts, which anyone can fund. Each pool shows current value, APR/APY, 24h volume and the pool's swap fee rate — accrued to the liquidity providers, not to a manager; funding a pool delegates your assets into a range maintained by a public rebalancing strategy, and the position shows up on the Balance tab. Your funds stay in the contract as your own share entry: withdrawals are direct calls you sign yourself, and no account — including the strategy account — can gate or move them. The Earn cards are for **deposits only** — each card says so and links to the Balance tab, where the position can also be withdrawn. The `pools` view additionally lists self-managed liquidity positions on the markets, which you can copy the composition of.
 
 ![Earn tab](./../../assets/exchange/02-portfolio/3.png)
 
@@ -53,7 +53,7 @@ The Balance tab is the account dashboard:
 
 - **Total worth header** — overall portfolio value in the display currency with a P&L toggle (*today* vs. *total*) and a refresh control; balances update live from the indexer and the node.
 - **Asset list** — every holding with amount, market value and P&L; a lock marker on a row exposes the split between locked and available amounts. Multi-variant tokens (for example the same stablecoin on different chains) appear as **unified assets** with a `Wrap` action: wrap 1:1 into the unified form to trade them as one, unwrap back at any time without fees. *Receive* bridges more of an asset in through the vaults.
-- **Delegated liquidity** — your funded operator pools, with a `History` toggle for withdrawn positions. Opening a position gives explicit `Add funds` / `Withdraw` actions. A withdrawal picks what you `End up with`: both assets in amounts you set, or **everything as one asset** — the other side of the position is then swapped at the market rate inside the same execution plan, and the amount slider turns red past what the market can absorb.
+- **Delegated liquidity** — your funded delegated pools, with a `History` toggle for withdrawn positions. Opening a position gives explicit `Add funds` / `Withdraw` actions. A withdrawal picks what you `End up with`: both assets in amounts you set, or **everything as one asset** — the other side of the position is then swapped at the market rate inside the same execution plan, and the amount slider turns red past what the market can absorb.
 - **Liquidity pools** — your own LP positions, active and closed.
 - **Open orders** — live orders placed from the terminal, with a `History` toggle for settled and cancelled ones.
 

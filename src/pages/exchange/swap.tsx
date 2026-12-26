@@ -5,19 +5,19 @@ import { Stream, Viewable } from 'tangentsdk/serialization';
 import { UiUtil } from 'tangentsdk/ui';
 import { Assetlist } from 'tangentsdk/assetlist';
 import { toAddressVariant } from '../../components/address';
-import WalletHead from '../../components/wallet-head';
 import { mdiAlertCircleOutline, mdiArrowRight, mdiCheck, mdiCheckDecagram, mdiClockOutline, mdiCloudUpload, mdiCog, mdiContentCopy, mdiContactlessPayment, mdiHistory, mdiLockOutline, mdiOpenInNew, mdiProgressDownload, mdiSwapVertical } from '@mdi/js';
 import { Button, Dialog, Select, TextField } from '@radix-ui/themes';
 import { AlertBox, AlertType } from '../../components/alert';
-import { Booking, BridgeQuote, SwapPreview, SwapLeg, SendQuota, Exchange, ExchangeField } from '../../core/exchange';
+import { Booking, BridgeQuote, SwapPreview, SwapLeg, SendQuota, Exchange, ExchangeField, toFancyMoney, toFancyAssetSymbol } from "../../core/exchange";
 import { AppStorage, BigStorage } from '../../core/storage';
 import { useEffectAsync } from '../../core/react';
 import { AppData, usePageTitle, useSsrPageMeta, type SsrPage } from "../../core/app";
-import { toFancyMoney, toChainAssetSymbol, assetHandleParam, parseAssetRef } from '../../core/utils';
+import { assetHandleParam, parseAssetRef } from '../../core/utils';
 import { addressToMemo, type WcAsset, type WcContext } from '../../components/wc/types';
 import type WcAdapterComponent from '../../components/wc/adapter';
 import { AssetImage } from '../../components/asset-image';
 import { Whitelist } from 'tangentsdk/whitelist';
+import WalletHead from '../../components/wallet-head';
 import BigNumber from 'bignumber.js';
 import QRCode from 'react-qr-code';
 import AssetSelector from '../../components/exchange/selector';
@@ -725,7 +725,7 @@ export function BookingUI(props: { onRouter: () => any }) {
         <AssetSelector title="Pay asset" value={payAsset} onChange={(asset) => { setPayAsset(asset); setError(null); }} offchain>
           <button className={payAsset != null ? 'token-select' : 'token-select dot'}>
             { payAsset != null && <AssetImage asset={payAsset} size="2" iconSize="26px"></AssetImage> }
-            { payAsset != null ? toChainAssetSymbol(payAsset) : 'Select' }
+            { payAsset != null ? toFancyAssetSymbol(payAsset) : 'Select' }
             <span>▾</span>
           </button>
         </AssetSelector>
@@ -741,7 +741,7 @@ export function BookingUI(props: { onRouter: () => any }) {
         <AssetSelector title="Receive asset" value={receiveAsset} onChange={(asset) => { setReceiveAsset(asset); setError(null); }} offchain>
           <button className={receiveAsset != null ? 'token-select' : 'token-select dot'}>
             { receiveAsset != null && <AssetImage asset={receiveAsset} size="2" iconSize="26px"></AssetImage> }
-            { receiveAsset != null ? toChainAssetSymbol(receiveAsset) : 'Select' }
+            { receiveAsset != null ? toFancyAssetSymbol(receiveAsset) : 'Select' }
             <span>▾</span>
           </button>
         </AssetSelector>

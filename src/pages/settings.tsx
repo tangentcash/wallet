@@ -198,6 +198,11 @@ export default function SettingsPage() {
       setWalletAddresses(await AppData.getWalletAddresses());
     }
   }, []);
+  const setCookiesDisabled = useCallback((disabled: boolean) => {
+    AppData.setCookiesDisabled(disabled);
+    if (!disabled)
+      void import('../core/exchange').then((m) => m.Exchange.restoreCookie()).catch(() => { });
+  }, []);
   useEffectAsync(async () => {
     setWalletAddresses(await AppData.getWalletAddresses());
   }, []);
@@ -331,10 +336,10 @@ export default function SettingsPage() {
           <span className="t"><b>Color scheme</b><span>{ AppData.props.appearance == 'light' ? 'Light theme for bright rooms' : 'Dark theme for unlit rooms' }</span></span>
           <Switch size="2" checked={ AppData.props.appearance == 'light' } onCheckedChange={(v) => AppData.setAppearance(v ? 'light' : 'dark')} aria-label={AppData.props.appearance == 'light' ? 'Light theme' : 'Dark theme'} />
         </div>
-        <div className="srow" style={{ cursor: 'pointer' }} onClick={(e) => { if ((e.target as HTMLElement).closest('button[role="switch"]') != null) return; AppData.setCookiesDisabled(!AppData.props.disableCookies); }}>
+        <div className="srow" style={{ cursor: 'pointer' }} onClick={(e) => { if ((e.target as HTMLElement).closest('button[role="switch"]') != null) return; setCookiesDisabled(!AppData.props.disableCookies); }}>
           <span className="ic"><Icon path={mdiCookieOutline} size={0.95}></Icon></span>
           <span className="t"><b>Disable cookies</b><span>Clears stored cookies; nothing is stored while enabled</span></span>
-          <Switch size="2" checked={ AppData.props.disableCookies } onCheckedChange={(v) => AppData.setCookiesDisabled(v)} aria-label="Disable cookies" />
+          <Switch size="2" checked={ AppData.props.disableCookies } onCheckedChange={(v) => setCookiesDisabled(v)} aria-label="Disable cookies" />
         </div>
         <DropdownMenu.Root>
           <DropdownMenu.Trigger>
@@ -395,9 +400,8 @@ export default function SettingsPage() {
           </Tooltip>
         </div>
         <Button className="btn-brand btn-block" style={{ marginTop: 20 }} loading={loadingProps} onClick={async () => {
-          if (!await setValidatorServer(validatorAddress))
-            return;
-          await setExchangeServer(exchangeAddress);
+          if (await setValidatorServer(validatorAddress))
+            await setExchangeServer(exchangeAddress);
         }}>Save RPC settings</Button>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 14 }}>
           <span className={'badge ' + (networkInfo.active ? 'ok' : 'err')}>{ networkInfo.active ? 'ONLINE' : 'OFFLINE' }</span>

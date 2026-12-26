@@ -505,7 +505,7 @@ export default function AccountPage() {
                   <div className="empty">
                     <div className="art"><Icon path={mdiBankOutline} size={1.75}></Icon></div>
                     <h4>{ self ? 'Your wallet is ready' : 'Nothing here yet' }</h4>
-                    <p>{ self ? `Receive ${Chain.policy.TOKEN_NAME} from a friend or bridge in from another network to get started.` : 'This account has no non-zero asset balances.' }</p>
+                    <p>{ self ? `Receive assets from a friend or from another network to get started.` : 'This account has no non-zero asset balances.' }</p>
                   </div>
                 </Card>
               }

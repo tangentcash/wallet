@@ -1,5 +1,5 @@
 import { Badge, Box, Button, Card, Dialog, Flex, Text } from "@radix-ui/themes";
-import { Order, OrderCondition, OrderPolicy, OrderSide, Exchange } from "../../core/exchange";
+import { Order, OrderCondition, OrderPolicy, OrderSide, Exchange, toFancyMoney } from "../../core/exchange";
 import { AssetId } from "tangentsdk/algorithm";
 import { UiUtil } from "tangentsdk/ui";
 import { Assetlist } from "tangentsdk/assetlist";
@@ -8,7 +8,6 @@ import { useDebouncedEventTick } from "../../core/react";
 import { AlertBox, AlertType } from "../alert";
 import { PerformerButton, Builder } from "./performer";
 import * as Collapsible from "@radix-ui/react-collapsible";
-import { toFancyMoney } from "../../core/utils";
 
 export default function OrderView(props: { item: Order, open?: boolean, flash?: boolean, readOnly?: boolean }) {
   const item = props.item;

@@ -1,5 +1,5 @@
 import { Box, SegmentedControl, Select, TextField } from "@radix-ui/themes";
-import { AccountTier, Balance, Exchange, OrderCondition, OrderPolicy, OrderSide } from "../../core/exchange";
+import { AccountTier, Balance, Exchange, OrderCondition, OrderPolicy, OrderSide, toFancyValue, toFancyMoney } from "../../core/exchange";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AssetId, ByteUtil, LiquidityPool } from "tangentsdk/algorithm";
 import { UiUtil } from "tangentsdk/ui";
@@ -7,7 +7,6 @@ import { TextUtil } from "tangentsdk/text";
 import { AppStorage } from "../../core/storage";
 import { PerformerButton, Builder } from "./performer";
 import BigNumber from "bignumber.js";
-import { toFancyMoney, toFancyValue } from "../../core/utils";
 
 export type MakerState = {
   condition: OrderCondition,

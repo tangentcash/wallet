@@ -1,7 +1,7 @@
 import { Box, Dialog, Flex, Select, Text, Tooltip } from "@radix-ui/themes";
 import { AppData } from "../../core/app";
 import { RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Exchange, AggregatedLog, AggregatedPair, OrderSide } from "../../core/exchange";
+import { Exchange, AggregatedLog, AggregatedPair, OrderSide, toFancyValue, toFancyMoney } from "../../core/exchange";
 import { useEffectAsync } from "../../core/react";
 import { AreaSeries, BarSeries, CandlestickSeries, Chart, HistogramSeries, LineSeries, TimeScale, TimeScaleFitContentTrigger, SeriesApiRef } from "lightweight-charts-react-components";
 import { LogicalRangeChangeEventHandler, MouseEventHandler, BarPrice, ChartOptions, CrosshairMode, DeepPartial, IChartApi, LogicalRange, MouseEventParams, PriceScaleMode, Time } from "lightweight-charts";
@@ -9,12 +9,11 @@ import { mdiAlert, mdiArrowDownBold, mdiArrowUpBold, mdiCheckDecagram, mdiCog, m
 import { UiUtil } from "tangentsdk/ui";
 import { Assetlist } from "tangentsdk/assetlist";
 import { AssetImage } from "../../components/asset-image";
+import { Chain } from "tangentsdk/algorithm";
 import Color from 'colorjs.io';
 import BigNumber from "bignumber.js";
 import Icon from "../icon";
 import Clock from "./clock";
-import { toFancyMoney, toFancyValue } from "../../core/utils";
-import { Chain } from "tangentsdk/algorithm";
 
 export enum PriceScope {
   Bid,

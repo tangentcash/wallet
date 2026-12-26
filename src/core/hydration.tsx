@@ -5,7 +5,7 @@ import { parse, TextNode, type Node, HTMLElement as HtmlElement } from 'node-htm
 import { RPC } from 'tangentsdk/rpc';
 import { AssetId } from 'tangentsdk/algorithm';
 import { UiUtil } from 'tangentsdk/ui';
-import { Exchange, AggregatedPair } from './exchange';
+import { Exchange, AggregatedPair } from "./exchange";
 import { assetHandleToString } from './utils';
 import { renderOgImage } from './og';
 import { App, AppData, BRAND, brandTitle, ROUTE_DEFS, useSsrPageMeta, useSsrPage, useSsrPages, SsrMarker, type SsrPageMeta } from './app';

@@ -492,7 +492,7 @@ export default function ExplorerPage() {
                       <Tooltip content={(item.sendable ? 'Vault has enough ' : 'Vault doesn\'t have enough ') + UiUtil.toAssetSymbol(asset) + ' to send a transaction'}>
                         <Button className="btn-ghost btn-block" style={{ width: '50%' }} disabled={!item.sendable} onClick={() => {
                           if (item.sendable) {
-                            navigate('/approve?compose=send&asset=' + encodeURIComponent(asset.id.toString()) + '&back=' + encodeURIComponent(search.toString().length > 0 ? '/explorer?' + search.toString() : '/explorer'));
+                            navigate('/approve?compose=send&asset=' + encodeURIComponent(asset.id.toString()) + '&vault=' + encodeURIComponent(item.instance.bridge_hash) + '&back=' + encodeURIComponent(search.toString().length > 0 ? '/explorer?' + search.toString() : '/explorer'));
                           }
                         }}>Send</Button>
                       </Tooltip>

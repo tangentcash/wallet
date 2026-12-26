@@ -1203,6 +1203,36 @@ export class Exchange {
   }
 }
 
+export function toFancyAssetSymbol(asset: AssetId): string {
+  return asset.token ? (asset.chain ? asset.chain + ' ' : '') + asset.token : (asset.chain || UiUtil.toAssetSymbol(asset));
+}
+export function toFancyMoneyChain(asset: AssetId | null, value: string | number | BigNumber | null): string {
+  return asset?.token ? toFancyMoney(null, value) + ' ' + toFancyAssetSymbol(asset) : toFancyMoney(asset, value);
+}
+export function toFancyPrecision(value: string | number | BigNumber | null, asset?: AssetId | null): BigNumber | null {
+  let numeric: BigNumber | null = value ? new BigNumber(BigNumber.isBigNumber(value) ? value.toPrecision(12) : value) : null;
+  if (numeric) {
+    if (asset != null && asset.id == Exchange.equityAsset.id) {
+      numeric = numeric?.multipliedBy(Exchange.equityRate);
+    }
+    
+    const test = numeric.abs();
+    if (test.gte(100))
+      numeric = numeric.decimalPlaces(2);
+    else if (test.gte(10))
+      numeric = numeric.decimalPlaces(3);
+    else if (test.gte(1))
+      numeric = numeric.decimalPlaces(4);
+  }
+  return numeric;
+}
+export function toFancyValue(asset: AssetId | null, value: string | number | BigNumber | null, delta: boolean, trailing: boolean) {
+  return UiUtil.toValue(asset, toFancyPrecision(value, asset), delta, trailing);
+}
+export function toFancyMoney(asset: AssetId | null, value: string | number | BigNumber | null, delta?: boolean) {
+  return UiUtil.toMoney(asset, toFancyPrecision(value, asset), delta);
+}
+
 const ssrExchange = AppData.ssr?.exchange;
 if (ssrExchange != null)
   Exchange.preload(ssrExchange);

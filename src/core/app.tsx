@@ -861,6 +861,7 @@ export class AppData {
   static setCookiesDisabled(disabled: boolean): void {
     if (this.props.disableCookies == disabled)
       return;
+    
     this.props.disableCookies = disabled;
     this.save();
     if (disabled) {
@@ -874,7 +875,6 @@ export class AppData {
       } catch { }
     } else {
       this.setCookie();
-      void import('./exchange').then((m) => m.Exchange.restoreCookie()).catch(() => { });
     }
   }
   static getWalletMnemonic(): string[] | null | undefined {

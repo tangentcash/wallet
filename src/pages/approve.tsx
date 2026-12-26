@@ -181,6 +181,7 @@ function PayForm(props: {
   assets: any[],
   asset: number,
   initialAddress?: string,
+  initialVault?: string,
   onCompose: (transaction: string | null) => void,
   onStateChange: (state: { error: string | null, ready: boolean }) => void
 }) {
@@ -191,6 +192,7 @@ function PayForm(props: {
   const isNativeAsset = payAsset != null && assetChain == Chain.policy.TOKEN_NAME;
   const [route, setRoute] = useState<{ vault: string, fee: BigNumber | null } | null>(null);
   const routeRef = useRef<{ vault: string, fee: BigNumber | null } | null>(null);
+  const routeTried = useRef(false);
   const routePending = useRef<Promise<{ vault: string, fee: BigNumber | null } | null> | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [quotes, setQuotes] = useState<WithdrawQuote[]>([]);
@@ -223,11 +225,8 @@ function PayForm(props: {
         return `Type in the valid ${UiUtil.toAssetSymbol(payAsset.asset)} amount to send`;
       }
 
-      if (routeLoading)
-        return 'Looking for a vault to send from';
-
       if (route == null)
-        return 'Failed to find a vault to send from';
+        return routeLoading || !routeTried.current ? 'Looking for a vault to send from' : 'Failed to find a vault to send from';
 
       if (quoteIndex != null && quotes[quoteIndex] == null)
         return 'No active custom fee quote: refresh the quotes or use the vault fee rate';
@@ -274,6 +273,7 @@ function PayForm(props: {
   }, []);
   useEffect(() => {
     routeRef.current = null;
+    routeTried.current = false;
     setRoute(null);
     setQuotes([]);
     setQuoteIndex(null);
@@ -313,23 +313,26 @@ function PayForm(props: {
         return supplyOf(x).gt(0) && feeToken.balance.gte(new BigNumber(x.instance.fee_rate!.toString()));
       });
 
-      let bridge: (typeof entries)[number] | undefined = undefined;
-      for (const candidate of eligible) {
-        if (bridge == null) {
-          bridge = candidate;
-          continue;
+      let bridge: (typeof entries)[number] | undefined = props.initialVault != null ? entries.find((x) => x.instance.bridge_hash == props.initialVault) : undefined;
+      if (bridge == null) {
+        for (const candidate of eligible) {
+          if (bridge == null) {
+            bridge = candidate;
+            continue;
+          }
+
+          const feeDiff = new BigNumber(candidate.instance.fee_rate!.toString()).comparedTo(new BigNumber(bridge.instance.fee_rate!.toString())) || 0;
+          if (feeDiff < 0 || (feeDiff == 0 && supplyOf(candidate).gt(supplyOf(bridge))))
+            bridge = candidate;
         }
 
-        const feeDiff = new BigNumber(candidate.instance.fee_rate!.toString()).comparedTo(new BigNumber(bridge.instance.fee_rate!.toString())) || 0;
-        if (feeDiff < 0 || (feeDiff == 0 && supplyOf(candidate).gt(supplyOf(bridge))))
-          bridge = candidate;
+        if (bridge == null)
+          bridge = entries.slice().sort((a, b) => supplyOf(b).comparedTo(supplyOf(a)) || 0)[0];
       }
-
-      if (bridge == null)
-        bridge = entries.slice().sort((a, b) => supplyOf(b).comparedTo(supplyOf(a)) || 0)[0];
-      if (bridge == null)
+      if (bridge == null) {
+        routeTried.current = true;
         return null;
-
+      }
       const found = { vault: bridge.instance.bridge_hash, fee: bridge.instance.fee_rate != null ? new BigNumber(bridge.instance.fee_rate.toString()) : null };
       routeRef.current = found;
       setRoute(found);
@@ -344,7 +347,7 @@ function PayForm(props: {
       routePending.current = null;
       setRouteLoading(false);
     }
-  }, [payAsset, isNativeAsset, props.assets]);
+  }, [payAsset, isNativeAsset, props.assets, props.initialVault]);
   const refreshFeeQuote = useCallback(async (value: string) => {
     if (payAsset == null || quoteBusy.current)
       return;
@@ -372,6 +375,11 @@ function PayForm(props: {
       quoteBusy.current = false;
     }
   }, [payAsset?.asset?.id, assetChain, ensureRoute]);
+  useEffect(() => {
+    if (!offChain)
+      return;
+    void ensureRoute();
+  }, [offChain, ensureRoute]);
   useEffect(() => {
     if (!offChain || error != null)
       return;
@@ -499,7 +507,7 @@ function PayForm(props: {
               offChain &&
               <div className="fx-in" style={{ color: 'var(--text-2)', fontSize: '13px', marginTop: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
                 <Tooltip content={selectedQuote != null ? 'Relayer-quoted network fee, valid until block #' + selectedQuote.expiryBlockNumber.toNumber() : 'Fee to be deducted from account balance'}>
-                  <span style={{ flex: 'none' }}>{ selectedQuote != null ? 'Network fee' : 'Vault fee' }</span>
+                  <span style={{ flex: 'none' }}>Network fee</span>
                 </Tooltip>
                 <Flex gap="2" align="center">
                   { quoteLoading || routeLoading ? <Spinner size="1" style={{ color: 'var(--text-2)' }} /> : null }
@@ -514,7 +522,7 @@ function PayForm(props: {
                   }}>
                     <Select.Trigger variant="ghost" style={{ minWidth: 132, justifyContent: 'flex-end', color: 'var(--info)', backgroundColor: 'transparent' }} />
                     <Select.Content color="gray" position="popper" align="end">
-                      <Select.Item value="baseline">Fixed · { baseFee != null ? UiUtil.toMoney(AssetId.fromHandle(assetChain), baseFee) : '' }</Select.Item>
+                      <Select.Item value="baseline">Fixed · { UiUtil.toMoney(AssetId.fromHandle(assetChain), baseFee) }</Select.Item>
                       {
                         quotes.map((item, index) =>
                           <Select.Item key={item.signature} value={String(index)}>{ 'Floating · ' + UiUtil.toMoney(AssetId.fromHandle(assetChain), item.fee) }</Select.Item>
@@ -552,11 +560,13 @@ function SetupForm(props: {
       if (!numeric.isFinite() || !numeric.gte(0))
         return 'Invalid block production stake value';
     }
+
     if (participation == 'enable') {
       const numeric = new BigNumber(participationStake.trim());
       if (!numeric.isFinite() || !numeric.gte(0))
         return 'Invalid vault participation stake value';
     }
+
     for (let i = 0; i < attestations.length; i++) {
       const item = attestations[i];
       if (item.unlock)
@@ -570,6 +580,7 @@ function SetupForm(props: {
           return `${item.asset.chain} attestation: invalid min fee value`;
       }
     }
+
     for (let i = 0; i < bridges.length; i++) {
       const item = bridges[i];
       const numeric = new BigNumber(item.securityLevel.trim());
@@ -579,6 +590,7 @@ function SetupForm(props: {
       if (!fee.isFinite() || fee.lte(0))
         return `${item.asset.chain} vault: invalid fee rate`;
     }
+
     const seen = new Set<string>();
     for (let i = 0; i < migrations.length; i++) {
       const item = migrations[i];
@@ -626,80 +638,127 @@ function SetupForm(props: {
     <Box>
       <Box mt="3">
         <Box>
-            <Select.Root size="3" value={blockProduction} onValueChange={(value) => setBlockProduction(value as any)}>
-              <Select.Trigger variant="surface" style={{ width: '100%' }}></Select.Trigger>
-              <Select.Content color="gray">
-                <Select.Item value="keep" textValue="Keep current state">Keep current block production state</Select.Item>
-                <Select.Item value="enable"><Text style={{ color: 'var(--lime-11)' }}>ENABLE</Text> block production</Select.Item>
-                <Select.Item value="disable"><Text color="red">DISABLE</Text> block production</Select.Item>
+          <Select.Root size="3" value={blockProduction} onValueChange={(value) => setBlockProduction(value as any)}>
+            <Select.Trigger variant="surface" style={{ width: '100%' }}></Select.Trigger>
+            <Select.Content color="gray">
+              <Select.Item value="keep" textValue="Keep current state">Keep current block production state</Select.Item>
+              <Select.Item value="enable"><Text style={{ color: 'var(--lime-11)' }}>ENABLE</Text> block production</Select.Item>
+              <Select.Item value="disable"><Text color="red">DISABLE</Text> block production</Select.Item>
+            </Select.Content>
+          </Select.Root>
+          {
+            blockProduction == 'enable' &&
+            <Tooltip content="Locking value to activate block production staking">
+              <TextField.Root mt="3" variant="surface" size="3" placeholder={'Block production stake in ' + UiUtil.toAssetSymbol(new AssetId())} type="number" value={blockProductionStake} onChange={(e) => setBlockProductionStake(e.target.value)} />
+            </Tooltip>
+          }
+        </Box>
+        <Box mt="3">
+          <Select.Root size="3" value={participation} onValueChange={(value) => setParticipation(value as any)}>
+            <Select.Trigger variant="surface" style={{ width: '100%' }}></Select.Trigger>
+            <Select.Content color="gray">
+              <Select.Item value="keep" textValue="Keep current state">Keep current vault participation state</Select.Item>
+              <Select.Item value="enable"><Text style={{ color: 'var(--accent-11)' }}>ENABLE</Text> vault participation</Select.Item>
+              <Select.Item value="disable"><Text color="red">DISABLE</Text> vault participation</Select.Item>
+            </Select.Content>
+          </Select.Root>
+          {
+            participation == 'enable' &&
+            <Tooltip content="Locking value to activate vault participation staking">
+              <TextField.Root mt="3" variant="surface" size="3" placeholder={'Vault participation stake in ' + UiUtil.toAssetSymbol(new AssetId())} type="number" value={participationStake} onChange={(e) => setParticipationStake(e.target.value)} />
+            </Tooltip>
+          }
+        </Box>
+        <Box mt="3">
+          {
+            attestations.map((item, index) =>
+              <Box mt="3" key={index} className="pay-card setup-card">
+                <Flex align="center" justify="between" style={{ marginBottom: 14 }}>
+                  <Flex align="center" gap="2">
+                    <AssetImage asset={item.asset} size="1" iconSize="24px"></AssetImage>
+                    <span style={{ fontWeight: 700, fontSize: 14 }}>{ item.asset.chain } attestation</span>
+                  </Flex>
+                  <IconButton variant="ghost" color="gray" size="1" aria-label={`Cancel ${item.asset.chain} attestation change`} onClick={() => setAttestations((prev) => prev.filter((_, xi) => xi != index))}>
+                    <Icon path={mdiClose} size={0.8}></Icon>
+                  </IconButton>
+                </Flex>
+                <Tooltip content="Locking value to activate/increase vault attestation staking">
+                  <TextField.Root variant="surface" size="3" placeholder={'Attestation stake in ' + UiUtil.toAssetSymbol(new AssetId())} type="number" value={item.stake} disabled={item.unlock} onChange={(e) => setAttestations((prev) => prev.map((x, xi) => xi == index ? { ...x, stake: e.target.value } : x))} />
+                </Tooltip>
+                <Tooltip content="Minimal fee value to coordinate a vault (absolute value)">
+                  <TextField.Root mt="2" variant="surface" size="3" placeholder="Absolute fee 0.0-∞" type="text" value={item.minFee} onChange={(e) => setAttestations((prev) => prev.map((x, xi) => xi == index ? { ...x, minFee: e.target.value } : x))} />
+                </Tooltip>
+                <Flex align="center" justify="end" mt="2">
+                  <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12, fontWeight: 600, color: item.unlock ? 'var(--red-11)' : 'var(--accent-11)', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={item.unlock} onChange={(e) => setAttestations((prev) => prev.map((x, xi) => xi == index ? { ...x, unlock: e.target.checked } : x))} />
+                    Unlock stake
+                  </label>
+                </Flex>
+              </Box>
+            )
+          }
+          <Box mt="3">
+            <Select.Root size="3" value="" onValueChange={(value) => {
+              if (value == null || value.length == 0)
+                return;
+              setAttestations((prev) => [...prev, { asset: AssetId.fromHandle(value), stake: '', unlock: false, minFee: '' }]);
+            }}>
+              <Select.Trigger variant="surface" placeholder="Add attestation stake" style={{ width: '100%' }}></Select.Trigger>
+              <Select.Content variant="soft">
+                <Select.Group>
+                  {
+                    chains.map((item) =>
+                      <Select.Item key={item.chain + '_att_select'} value={item.chain} textValue={item.chain} disabled={attestationReservations.has(item.chain)}>
+                        <Flex align="center" gap="2">
+                          <AssetImage asset={AssetId.fromHandle(item.chain)} size="1" iconSize="24px"></AssetImage>
+                          <Text size="2">{ item.chain } attestation change</Text>
+                        </Flex>
+                      </Select.Item>
+                    )
+                  }
+                </Select.Group>
               </Select.Content>
             </Select.Root>
-            {
-              blockProduction == 'enable' &&
-              <Tooltip content="Locking value to activate block production staking">
-                <TextField.Root mt="3" variant="surface" size="3" placeholder={'Block production stake in ' + UiUtil.toAssetSymbol(new AssetId())} type="number" value={blockProductionStake} onChange={(e) => setBlockProductionStake(e.target.value)} />
-              </Tooltip>
-            }
           </Box>
+        </Box>
         <Box mt="3">
-            <Select.Root size="3" value={participation} onValueChange={(value) => setParticipation(value as any)}>
-              <Select.Trigger variant="surface" style={{ width: '100%' }}></Select.Trigger>
-              <Select.Content color="gray">
-                <Select.Item value="keep" textValue="Keep current state">Keep current vault participation state</Select.Item>
-                <Select.Item value="enable"><Text style={{ color: 'var(--accent-11)' }}>ENABLE</Text> vault participation</Select.Item>
-                <Select.Item value="disable"><Text color="red">DISABLE</Text> vault participation</Select.Item>
-              </Select.Content>
-            </Select.Root>
-            {
-              participation == 'enable' &&
-              <Tooltip content="Locking value to activate vault participation staking">
-                <TextField.Root mt="3" variant="surface" size="3" placeholder={'Vault participation stake in ' + UiUtil.toAssetSymbol(new AssetId())} type="number" value={participationStake} onChange={(e) => setParticipationStake(e.target.value)} />
-              </Tooltip>
-            }
-          </Box>
-        <Box mt="3">
-            {
-              attestations.map((item, index) =>
-                <Box mt="3" key={index} className="pay-card setup-card">
-                  <Flex align="center" justify="between" style={{ marginBottom: 14 }}>
-                    <Flex align="center" gap="2">
-                      <AssetImage asset={item.asset} size="1" iconSize="24px"></AssetImage>
-                      <span style={{ fontWeight: 700, fontSize: 14 }}>{ item.asset.chain } attestation</span>
-                    </Flex>
-                    <IconButton variant="ghost" color="gray" size="1" aria-label={`Cancel ${item.asset.chain} attestation change`} onClick={() => setAttestations((prev) => prev.filter((_, xi) => xi != index))}>
-                      <Icon path={mdiClose} size={0.8}></Icon>
-                    </IconButton>
+          {
+            bridges.map((item, index) =>
+              <Box mt="3" key={index} className="pay-card setup-card">
+                <Flex align="center" justify="between" style={{ marginBottom: 14 }}>
+                  <Flex align="center" gap="2">
+                    <AssetImage asset={item.asset} size="1" iconSize="24px"></AssetImage>
+                    <span style={{ fontWeight: 700, fontSize: 14 }}>{ item.asset.chain } vault</span>
                   </Flex>
-                  <Tooltip content="Locking value to activate/increase vault attestation staking">
-                    <TextField.Root variant="surface" size="3" placeholder={'Attestation stake in ' + UiUtil.toAssetSymbol(new AssetId())} type="number" value={item.stake} disabled={item.unlock} onChange={(e) => setAttestations((prev) => prev.map((x, xi) => xi == index ? { ...x, stake: e.target.value } : x))} />
-                  </Tooltip>
-                  <Tooltip content="Minimal fee value to coordinate a vault (absolute value)">
-                    <TextField.Root mt="2" variant="surface" size="3" placeholder="Absolute fee 0.0-∞" type="text" value={item.minFee} onChange={(e) => setAttestations((prev) => prev.map((x, xi) => xi == index ? { ...x, minFee: e.target.value } : x))} />
-                  </Tooltip>
-                  <Flex align="center" justify="end" mt="2">
-                    <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12, fontWeight: 600, color: item.unlock ? 'var(--red-11)' : 'var(--accent-11)', cursor: 'pointer' }}>
-                      <input type="checkbox" checked={item.unlock} onChange={(e) => setAttestations((prev) => prev.map((x, xi) => xi == index ? { ...x, unlock: e.target.checked } : x))} />
-                      Unlock stake
-                    </label>
-                  </Flex>
-                </Box>
-              )
-            }
-            <Box mt="3">
+                  <IconButton variant="ghost" color="gray" size="1" aria-label={`Cancel ${item.asset.chain} vault allocation`} onClick={() => setBridges((prev) => prev.filter((_, xi) => xi != index))}>
+                    <Icon path={mdiClose} size={0.8}></Icon>
+                  </IconButton>
+                </Flex>
+                <Tooltip content={`Determines how many participants must be present to sign transactions (${Chain.policy.PARTICIPATION_COMMITTEE[0]}-${Chain.policy.PARTICIPATION_COMMITTEE[1]})`}>
+                  <TextField.Root variant="surface" size="3" placeholder={`Security level (${Chain.policy.PARTICIPATION_COMMITTEE[0]}-${Chain.policy.PARTICIPATION_COMMITTEE[1]})`} type="text" value={item.securityLevel} onChange={(e) => setBridges((prev) => prev.map((x, xi) => xi == index ? { ...x, securityLevel: e.target.value } : x))} />
+                </Tooltip>
+                <Tooltip content="Fee charged for outgoing txns (absolute value)">
+                  <TextField.Root mt="2" variant="surface" size="3" placeholder="Absolute fee 0.0-∞" type="text" value={item.feeRate} onChange={(e) => setBridges((prev) => prev.map((x, xi) => xi == index ? { ...x, feeRate: e.target.value } : x))} />
+                </Tooltip>
+              </Box>
+            )
+          }
+          <Flex gap="2" align="center" mt="3">
+            <Box style={{ flex: 1 }}>
               <Select.Root size="3" value="" onValueChange={(value) => {
                 if (value == null || value.length == 0)
                   return;
-                setAttestations((prev) => [...prev, { asset: AssetId.fromHandle(value), stake: '', unlock: false, minFee: '' }]);
+                setBridges((prev) => [...prev, { asset: AssetId.fromHandle(value), securityLevel: '', feeRate: '' }]);
               }}>
-                <Select.Trigger variant="surface" placeholder="Add attestation stake" style={{ width: '100%' }}></Select.Trigger>
+                <Select.Trigger variant="surface" placeholder="Add vault allocation" style={{ width: '100%' }}></Select.Trigger>
                 <Select.Content variant="soft">
                   <Select.Group>
                     {
                       chains.map((item) =>
-                        <Select.Item key={item.chain + '_att_select'} value={item.chain} textValue={item.chain} disabled={attestationReservations.has(item.chain)}>
+                        <Select.Item key={item.chain + '_br_select'} value={item.chain} textValue={item.chain} disabled={bridgeReservations.has(item.chain)}>
                           <Flex align="center" gap="2">
                             <AssetImage asset={AssetId.fromHandle(item.chain)} size="1" iconSize="24px"></AssetImage>
-                            <Text size="2">{ item.chain } attestation change</Text>
+                            <Text size="2">{ item.chain } vault allocation</Text>
                           </Flex>
                         </Select.Item>
                       )
@@ -708,56 +767,9 @@ function SetupForm(props: {
                 </Select.Content>
               </Select.Root>
             </Box>
-          </Box>
-        <Box mt="3">
-            {
-              bridges.map((item, index) =>
-                <Box mt="3" key={index} className="pay-card setup-card">
-                  <Flex align="center" justify="between" style={{ marginBottom: 14 }}>
-                    <Flex align="center" gap="2">
-                      <AssetImage asset={item.asset} size="1" iconSize="24px"></AssetImage>
-                      <span style={{ fontWeight: 700, fontSize: 14 }}>{ item.asset.chain } vault</span>
-                    </Flex>
-                    <IconButton variant="ghost" color="gray" size="1" aria-label={`Cancel ${item.asset.chain} vault allocation`} onClick={() => setBridges((prev) => prev.filter((_, xi) => xi != index))}>
-                      <Icon path={mdiClose} size={0.8}></Icon>
-                    </IconButton>
-                  </Flex>
-                  <Tooltip content={`Determines how many participants must be present to sign transactions (${Chain.policy.PARTICIPATION_COMMITTEE[0]}-${Chain.policy.PARTICIPATION_COMMITTEE[1]})`}>
-                    <TextField.Root variant="surface" size="3" placeholder={`Security level (${Chain.policy.PARTICIPATION_COMMITTEE[0]}-${Chain.policy.PARTICIPATION_COMMITTEE[1]})`} type="text" value={item.securityLevel} onChange={(e) => setBridges((prev) => prev.map((x, xi) => xi == index ? { ...x, securityLevel: e.target.value } : x))} />
-                  </Tooltip>
-                  <Tooltip content="Fee charged for outgoing txns (absolute value)">
-                    <TextField.Root mt="2" variant="surface" size="3" placeholder="Absolute fee 0.0-∞" type="text" value={item.feeRate} onChange={(e) => setBridges((prev) => prev.map((x, xi) => xi == index ? { ...x, feeRate: e.target.value } : x))} />
-                  </Tooltip>
-                </Box>
-              )
-            }
-            <Flex gap="2" align="center" mt="3">
-              <Box style={{ flex: 1 }}>
-                <Select.Root size="3" value="" onValueChange={(value) => {
-                  if (value == null || value.length == 0)
-                    return;
-                  setBridges((prev) => [...prev, { asset: AssetId.fromHandle(value), securityLevel: '', feeRate: '' }]);
-                }}>
-                  <Select.Trigger variant="surface" placeholder="Add vault allocation" style={{ width: '100%' }}></Select.Trigger>
-                  <Select.Content variant="soft">
-                    <Select.Group>
-                      {
-                        chains.map((item) =>
-                          <Select.Item key={item.chain + '_br_select'} value={item.chain} textValue={item.chain} disabled={bridgeReservations.has(item.chain)}>
-                            <Flex align="center" gap="2">
-                              <AssetImage asset={AssetId.fromHandle(item.chain)} size="1" iconSize="24px"></AssetImage>
-                              <Text size="2">{ item.chain } vault allocation</Text>
-                            </Flex>
-                          </Select.Item>
-                        )
-                      }
-                    </Select.Group>
-                  </Select.Content>
-                </Select.Root>
-              </Box>
-              <IconButton variant="surface" color="gray" size="3" aria-label="Migrate vault participant" onClick={() => setMigrations((prev) => [...prev, { broadcastHash: '', participant: '' }])}><Icon path={mdiFormatRotate90} size={1}></Icon></IconButton>
-            </Flex>
-          </Box>
+            <IconButton variant="surface" color="gray" size="3" aria-label="Migrate vault participant" onClick={() => setMigrations((prev) => [...prev, { broadcastHash: '', participant: '' }])}><Icon path={mdiFormatRotate90} size={1}></Icon></IconButton>
+          </Flex>
+        </Box>
         {
           migrations.length > 0 &&
           <Box mt="3">
@@ -1357,7 +1369,7 @@ export default function ApprovePage() {
           (
             params.compose == 'setup' ?
             <SetupForm blockchains={blockchains} onCompose={onComposedTransaction} onStateChange={onComposeState} /> :
-            <PayForm assets={assets} asset={asset} initialAddress={query.get('address') != null && query.get('address')!.length > 0 ? query.get('address')! : undefined} onCompose={onComposedTransaction} onStateChange={onComposeState} />
+            <PayForm assets={assets} asset={asset} initialAddress={query.get('address') != null && query.get('address')!.length > 0 ? query.get('address')! : undefined} initialVault={query.get('vault') != null && query.get('vault')!.length > 0 ? query.get('vault')! : undefined} onCompose={onComposedTransaction} onStateChange={onComposeState} />
           )
         }
         {

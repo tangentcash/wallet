@@ -6,7 +6,7 @@ import { Whitelist } from 'tangentsdk/whitelist';
 import { Assetlist } from 'tangentsdk/assetlist';
 import { TextUtil } from 'tangentsdk/text';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Exchange, Balance, Order, Pool, Cursor, AggregatedPair, OrderSide, RouterPath, PolyAsset, PseudoDelegatedPool, DelegatedPool, ExchangeField } from "../../core/exchange";
+import { Exchange, Balance, Order, Pool, Cursor, AggregatedPair, OrderSide, RouterPath, PolyAsset, PseudoDelegatedPool, DelegatedPool, ExchangeField, toFancyMoney, toFancyAssetSymbol, toFancyMoneyChain } from "../../core/exchange";
 import { useEffectAsync, useDebouncedEventTick } from "../../core/react";
 import { AppData, usePageTitle, useSsrPageMeta, type SsrPage } from "../../core/app";
 import { mdiMagnify } from "@mdi/js";
@@ -19,7 +19,7 @@ import { AssetImage } from "../../components/asset-image";
 import { AssetName } from "../../components/asset-name";
 import { Builder, PerformerButton } from "./../../components/exchange/performer";
 import { DelegatedPoolView, PoolView, PseudoDelegatedPoolView } from "../../components/exchange/pool";
-import { toFancyMoney, toChainAssetSymbol, toFancyMoneyChain, assetHandleParam, parseAssetRef, assetHandleToString } from "../../core/utils";
+import { assetHandleParam, parseAssetRef, assetHandleToString } from "../../core/utils";
 import BigNumber from "bignumber.js";
 import OrderView from "../../components/exchange/order";
 import InfiniteScroll from "react-infinite-scroll-component";
@@ -273,7 +273,7 @@ function RepayableBalanceView(props: { item: Balance & { type: 'std' | 'wrapped'
               <span className="lime-link" onClick={() => setAmount(max.gt(0) ? max.toFixed() : '')}>Max</span>
             </div>
           </div>
-          <PerformerButton name={ (wrapping ? 'Wrap ' : 'Unwrap ') + (asset ? toChainAssetSymbol(asset) : 'asset') } className="btn-brand" style={{ width: '100%', marginTop: 16 }} title={ wrapping ? (asset ? 'Wrap into ' + Assetlist.toName(asset) : 'Wrap into unified asset') : 'Receive on ' + Assetlist.toName(AssetId.fromHandle(asset?.chain || '')) } description={ wrapping ? 'Selected token will be locked 1:1 into the unified asset of the chosen market' : "Smart contract will re-pay you back the 1:1 value of selected token after this action" } disabled={!assetPayload} onBuild={async () => {
+          <PerformerButton name={ (wrapping ? 'Wrap ' : 'Unwrap ') + (asset ? toFancyAssetSymbol(asset) : 'asset') } className="btn-brand" style={{ width: '100%', marginTop: 16 }} title={ wrapping ? (asset ? 'Wrap into ' + Assetlist.toName(asset) : 'Wrap into unified asset') : 'Receive on ' + Assetlist.toName(AssetId.fromHandle(asset?.chain || '')) } description={ wrapping ? 'Selected token will be locked 1:1 into the unified asset of the chosen market' : "Smart contract will re-pay you back the 1:1 value of selected token after this action" } disabled={!assetPayload} onBuild={async () => {
             if (!assetPayload)
               return null;
             return wrapping ? Builder.payUnifiedAsset({
@@ -773,7 +773,7 @@ function MarketRouter(props: {
           <AssetSelector title="token" value={props.pair.primary} balances={payableBalances} onChange={(value) => props.setPair({ primary: value || null, secondary: props.pair.secondary })}>
             <button className={props.pair.primary ? 'token-select' : 'token-select dot'}>
               { props.pair.primary && <AssetImage asset={props.pair.primary} size="2" iconSize="26px"></AssetImage> }
-              { props.pair.primary ? toChainAssetSymbol(props.pair.primary) : 'Select' }
+              { props.pair.primary ? toFancyAssetSymbol(props.pair.primary) : 'Select' }
               <span>▾</span>
             </button>
           </AssetSelector>
@@ -805,7 +805,7 @@ function MarketRouter(props: {
           <AssetSelector title="token" value={props.pair.secondary} onChange={(value) => props.setPair({ primary: props.pair.primary, secondary: value || null })}>
             <button className={props.pair.secondary ? 'token-select' : 'token-select dot'}>
               { props.pair.secondary && <AssetImage asset={props.pair.secondary} size="2" iconSize="26px"></AssetImage> }
-              { props.pair.secondary ? toChainAssetSymbol(props.pair.secondary) : 'Select' }
+              { props.pair.secondary ? toFancyAssetSymbol(props.pair.secondary) : 'Select' }
               <span>▾</span>
             </button>
           </AssetSelector>
@@ -895,7 +895,7 @@ function MarketRouter(props: {
                   <span className="v" style={{ color: (amountOut || new BigNumber(0)).gte(amountIn || new BigNumber(0)) ? 'var(--lime)' : 'var(--down)' }}>{ amountIn && amountOut ? amountOut.minus(amountIn).dividedBy(amountIn).multipliedBy(100).toFixed(2) : '0.00' }%</span>
                 </div>
               </Box>
-              <PerformerButton disabled={ capped } name={ 'Swap ' + toChainAssetSymbol(props.pair.primary || new AssetId()) + ' → ' + toChainAssetSymbol(props.pair.secondary || new AssetId()) } className={ pathIndex == 0 ? 'btn-brand btn-cta' : undefined } title={ pathIndex == 0 ? 'Review swap' : 'Execute'} description={`Swap involves paying ${UiUtil.toAssetSymbol(props.pair.primary || new AssetId())} to smart contract and placing one or more market orders in a row to receive ${toChainAssetSymbol(props.pair.secondary || new AssetId())} as a result`} variant={ pathIndex == 0 ? undefined : 'soft'} color={pathIndex == 0 ? undefined : 'gray'} style={{ width: '100%', marginTop: 2 }} onBuild={async () => {
+              <PerformerButton disabled={ capped } name={ 'Swap ' + toFancyAssetSymbol(props.pair.primary || new AssetId()) + ' → ' + toFancyAssetSymbol(props.pair.secondary || new AssetId()) } className={ pathIndex == 0 ? 'btn-brand btn-cta' : undefined } title={ pathIndex == 0 ? 'Review swap' : 'Execute'} description={`Swap involves paying ${UiUtil.toAssetSymbol(props.pair.primary || new AssetId())} to smart contract and placing one or more market orders in a row to receive ${toFancyAssetSymbol(props.pair.secondary || new AssetId())} as a result`} variant={ pathIndex == 0 ? undefined : 'soft'} color={pathIndex == 0 ? undefined : 'gray'} style={{ width: '100%', marginTop: 2 }} onBuild={async () => {
                 const pays: Record<string, string> = Exchange.toPayment(new BigNumber(swapInfo.amountIn), assetsIn);
                 const results = await Builder.swap({
                   ...state,
@@ -933,7 +933,7 @@ function MarketRouter(props: {
               <span className="v" style={{ color: 'var(--lime)' }}>0.00%</span>
             </div>
           </Box>
-          <PerformerButton name={ (wrapAction.direction == 'unwrap' ? 'Unwrap ' : 'Wrap ') + toChainAssetSymbol(wrapAction.from) + ' → ' + toChainAssetSymbol(wrapAction.to) } className="btn-brand btn-cta" title="Review swap" description={ `Swap involves paying ${toChainAssetSymbol(wrapAction.from)} to smart contract which re-pays you back the 1:1 value of ${toChainAssetSymbol(wrapAction.to)} as a result` } style={{ width: '100%', marginTop: 2 }} disabled={!wrapPayload} onBuild={async () => {
+          <PerformerButton name={ (wrapAction.direction == 'unwrap' ? 'Unwrap ' : 'Wrap ') + toFancyAssetSymbol(wrapAction.from) + ' → ' + toFancyAssetSymbol(wrapAction.to) } className="btn-brand btn-cta" title="Review swap" description={ `Swap involves paying ${toFancyAssetSymbol(wrapAction.from)} to smart contract which re-pays you back the 1:1 value of ${toFancyAssetSymbol(wrapAction.to)} as a result` } style={{ width: '100%', marginTop: 2 }} disabled={!wrapPayload} onBuild={async () => {
             if (!wrapPayload)
               return null;
             return wrapAction.direction == 'unwrap' ? Builder.repayAsset({
